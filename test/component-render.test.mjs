@@ -643,6 +643,77 @@ test('the narrow fallback replaces the chip rather than doubling it', () => {
   )
 })
 
+test('a turn with no closing assistant message keeps the row on a wide window', () => {
+  // The framework renders the action row (and so the chip seat) only for a turn
+  // whose finalized closing assistant message has an id. A turn that ended in an
+  // error, was interrupted, or produced no reply text has no action row at all,
+  // so in the actions placement the fallback row is the only place the entry can
+  // live — this is the 0.3.0 behaviour kept for exactly those turns.
+  const { find } = loadBundle('en', { settingsValue: { recallExplainPlacement: 'actions' } })
+  const renderRow = (snapshot) =>
+    renderToStaticMarkup(
+      createElement(find('conversation.chat.turnTail').Component, {
+        sessionId: 'session-1',
+        turn: { turn: 2 },
+        seq: 11,
+        openFile: () => {},
+        useChat: (selector) => selector(snapshot),
+      }),
+    )
+  const userNode = {
+    kind: 'user',
+    data: { content: [{ type: 'text', text: 'Why did this turn recall that?' }] },
+  }
+  const base = {
+    order: [],
+    get: (key) => (key === 'user-2' ? userNode : undefined),
+    locations: { getTurn: (turn) => (turn === 2 ? ['user-2'] : []) },
+  }
+
+  const closingless = {
+    ...base,
+    nodes: {
+      values: () => [
+        { kind: 'turn-tail', data: { turn: 2, seq: 11, time: 1, closing: null, branchUnavailable: true } },
+      ],
+      get: base.get,
+    },
+  }
+  assert.ok(
+    renderRow(closingless).includes('ove-explain-trigger'),
+    'a turn with no closing assistant message keeps the 0.3.0 row',
+  )
+
+  // The theoretical case the framework already handles the same way: a closing
+  // message whose id is absent renders no assistant-actions seat, so there is
+  // nothing to chip from and the row has to carry the entry.
+  const idless = {
+    ...base,
+    nodes: {
+      values: () => [
+        {
+          kind: 'turn-tail',
+          data: {
+            turn: 2,
+            seq: 11,
+            time: 1,
+            closing: { status: 'settled', turn: 2, step: 0, blocks: [], time: 1, finalNode: { seq: 11 } },
+            branchUnavailable: false,
+          },
+        },
+      ],
+      get: base.get,
+    },
+  }
+  assert.ok(
+    renderRow(idless).includes('ove-explain-trigger'),
+    'a closing message with no id cannot be chipped, so the row carries the entry',
+  )
+
+  // A normal turn (message id present) has the chip and the row stays empty; the
+  // sibling tests above pin that, including on a narrow window.
+})
+
 /** One complete explanation answer, as the host would return it. */
 const EXPLANATION = {
   sessionId: 'session-1',

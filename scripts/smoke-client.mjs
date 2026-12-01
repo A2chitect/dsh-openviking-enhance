@@ -961,6 +961,36 @@ check(
 )
 check(unloaded.state.reports.length === 0, 'the unload reports no failure')
 
+// The actions placement contributes two registrations for one surface (the chip
+// and its narrow-window fallback row); an unload or HMR reload must dispose both,
+// and must report nothing while doing it.
+const unloadedActions = mountShell({
+  status: 'ready',
+  value: { ...ALL_ON, recallExplainPlacement: 'actions' },
+  mountedSession: 'session-1',
+  activeTab: openRecallTab(),
+})
+check(
+  unloadedActions.threw === null,
+  `apply() does not throw before an unload with the actions placement${throwReason(unloadedActions.threw)}`,
+)
+check(
+  isLive(unloadedActions.state, 'conversation.chat.assistant-actions') &&
+    liveOf(unloadedActions.state, 'conversation.chat.turnTail').length === 1,
+  'both placement registrations are live before the unload',
+)
+unloadedActions.unload()
+check(
+  !isLive(unloadedActions.state, 'conversation.chat.assistant-actions') &&
+    !isLive(unloadedActions.state, 'conversation.chat.turnTail'),
+  'the unload removes both the chip and its fallback row registration',
+)
+check(
+  liveNames(unloadedActions.state).length === 0 && unloadedActions.state.tabTypes.length === 0,
+  'and the actions placement unload tears every mount down',
+)
+check(unloadedActions.state.reports.length === 0, 'the actions placement unload reports no failure')
+
 // ...and an unload cancels a deferred close instead of firing it.
 const unloadedPending = mountShell({ status: 'ready', value: { ...ALL_ON }, activeTab: openRecallTab() })
 check(

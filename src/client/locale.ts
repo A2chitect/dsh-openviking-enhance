@@ -64,6 +64,7 @@ const zh: Record<string, string> = {
   // ---- Recall explanation (per-turn) --------------------------------------
   'explain.label': '记忆来源',
   'explain.count': '{count} 条回忆',
+  'explain.chipLabel': '记忆来源，{count} 条回忆',
   'explain.title': '本轮的回忆来源',
   'explain.replayNote': 'DSH 不保留记忆插件注入的原始文本。这里用同一个检索请求、在当前会话状态下重放，并展示服务端会注入的块。',
   'explain.query': '提问',
@@ -410,6 +411,7 @@ const en: Record<string, string> = {
   // ---- Recall explanation (per-turn) --------------------------------------
   'explain.label': 'Memory sources',
   'explain.count': '{count} recalled',
+  'explain.chipLabel': 'Memory sources, {count} recalled',
   'explain.title': 'Recall for this turn',
   'explain.replayNote': "DSH does not keep the memory plugin's injected block. This replays the same request under the session's current state and shows the block the server would inject.",
   'explain.query': 'Prompt',

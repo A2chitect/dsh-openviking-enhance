@@ -33,7 +33,7 @@
  *    mount.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { Ref } from 'react'
+import type { CSSProperties, Ref } from 'react'
 import { createPortal } from 'react-dom'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { TurnTailChatData, UseChat } from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -45,7 +45,7 @@ import type {
 import { fetchRecallExplain } from './host-api.ts'
 import { noticeText, t } from './locale.ts'
 import { OpenVikingIcon } from './openviking-icon.tsx'
-import { popoverBox, type PopoverBox } from './explain-popover.ts'
+import { popoverBox, popoverStyle, samePopoverBox, type PopoverBox } from './explain-popover.ts'
 
 /** Props a `conversation.chat.turnTail` occupant receives, plus our inject face. */
 export type RecallExplainProps = PropsRuntime<'conversation.chat.turnTail'> & {
@@ -113,7 +113,7 @@ export function turnPrompt(snapshot: {
  * live occurrence; a missing match returns `undefined` and the chip renders
  * nothing rather than guessing at a turn.
  */
-export function turnForMessage(
+function turnForMessage(
   snapshot: { nodes: { values(): readonly { kind?: string; data?: unknown }[] } },
   messageId: string,
 ): number | undefined {
@@ -121,6 +121,29 @@ export function turnForMessage(
     if (node.kind !== 'turn-tail') continue
     const data = node.data as TurnTailChatData | null | undefined
     if (data?.closing?.finalNode.messageId === messageId) return data.turn
+  }
+  return undefined
+}
+
+/**
+ * The closing assistant message id of one turn, from the Chat snapshot.
+ *
+ * The `actions` placement's chip exists only for a turn whose closing assistant
+ * message has an id: the framework renders `conversation.chat.assistant-actions`
+ * from that message's turn-tail node, and renders no action row at all when the
+ * turn closed without one (an error gap, an interrupted turn, a reply with no
+ * text). The fallback row uses this selector to keep the entry for exactly those
+ * turns instead of losing it on a wide window.
+ */
+function turnTailMessageId(
+  snapshot: { nodes: { values(): readonly { kind?: string; data?: unknown }[] } },
+  turn: number,
+): string | undefined {
+  for (const node of snapshot.nodes.values()) {
+    if (node.kind !== 'turn-tail') continue
+    const data = node.data as TurnTailChatData | null | undefined
+    if (data?.turn !== turn) continue
+    return data.closing?.finalNode.messageId
   }
   return undefined
 }
@@ -177,7 +200,7 @@ function metricsOf(explanation: RecallExplanation): Array<{ label: string; value
  * The viewport width below which the `actions` chip gives way to the inline
  * row. One query is read by both faces, so they cannot disagree.
  */
-export const NARROW_VIEWPORT_QUERY = '(max-width: 639px)'
+const NARROW_VIEWPORT_QUERY = '(max-width: 639px)'
 
 /**
  * The cached `MediaQueryList`.
@@ -235,7 +258,7 @@ function subscribeNarrow(onChange: () => void): () => void {
  *
  * @returns `true` on a narrow viewport.
  */
-export function useNarrowViewport(): boolean {
+function useNarrowViewport(): boolean {
   return useSyncExternalStore(subscribeNarrow, narrowSnapshot, narrowSnapshot)
 }
 
@@ -542,16 +565,25 @@ export function RecallExplainTail(props: RecallExplainProps) {
 }
 
 /**
- * The `turnTail` occupant used by the `actions` placement: the 0.3.0 row, drawn
- * only on a narrow window.
+ * The `turnTail` occupant used by the `actions` placement: the 0.3.0 row.
+ *
+ * It draws in two cases, and only those:
+ *
+ *  - **a narrow window** — the chip has no room there, so the row is the entry;
+ *  - **a turn with no chip seat, even on a wide window** — the framework renders
+ *    the action row (and therefore our chip) only from a finalized closing
+ *    assistant message with a message id. A turn that ended in an error, was
+ *    interrupted, or produced no reply text has no action row, so the row keeps
+ *    the 0.3.0 entry for it instead of silently losing it (the count/behaviour of
+ *    0.3.0 is preserved for those turns).
  *
  * The gate is here rather than as a prop on `RecallExplainTail` so a wide window
- * does not even mount the row's `useChat` selectors: the chip owns the entry
- * then, and the fallback is a registration with no work to do.
+ * with a normal turn does not even mount the row's `useChat` selectors.
  */
 export function RecallExplainFallbackTail(props: RecallExplainProps) {
   const narrow = useNarrowViewport()
-  return narrow ? <RecallExplainTail {...props} /> : null
+  const chipMessageId = props.useChat((snapshot) => turnTailMessageId(snapshot, props.turn.turn))
+  return narrow || chipMessageId === undefined ? <RecallExplainTail {...props} /> : null
 }
 
 // ---------------------------------------------------------------------------
@@ -594,6 +626,8 @@ export function RecallExplainAction(props: RecallExplainActionProps) {
   const chipRef = useRef<HTMLButtonElement | null>(null)
   const layerRef = useRef<HTMLDivElement | null>(null)
   const closeRef = useRef<HTMLButtonElement | null>(null)
+  /** Whether the open layer has already taken focus once (see the focus effect). */
+  const focusArmed = useRef(false)
   const [box, setBox] = useState<PopoverBox | null>(null)
 
   const setOpen = explain.setOpen
@@ -605,34 +639,49 @@ export function RecallExplainAction(props: RecallExplainActionProps) {
     chipRef.current?.focus?.()
   }, [setOpen])
 
-  const open = () => {
+  /** The layer's box for the chip's current position and the window's size. */
+  const measure = useCallback((): PopoverBox | null => {
     const chip = chipRef.current
-    if (chip !== null) {
-      setBox(popoverBox(chip.getBoundingClientRect(), viewportSize()))
-    }
+    if (chip === null) return null
+    return popoverBox(chip.getBoundingClientRect(), viewportSize())
+  }, [])
+
+  const open = () => {
+    setBox(measure())
     setOpen(true)
   }
 
-  // The layer is anchored to a control inside a scrolling transcript: keep it
-  // attached while the window resizes or the transcript scrolls.
+  // The layer is anchored to a control inside a scrolling transcript, so it has
+  // to follow the chip when the window resizes or the transcript scrolls. Two
+  // things keep that from turning into churn:
+  //
+  //  - a scroll that originates inside the layer's own list is ignored: the
+  //    layer's position does not depend on its content's scroll offset, and
+  //    re-rendering the card on it would be pointless;
+  //  - a measurement that resolves to the same box does not call `setBox` at all
+  //    (see `samePopoverBox`), so scrolling the transcript pixels that leave the
+  //    chip in place cannot re-render the open card.
   useEffect(() => {
     if (!explain.open) return
-    const update = () => {
-      const chip = chipRef.current
-      if (chip === null) return
-      setBox(popoverBox(chip.getBoundingClientRect(), viewportSize()))
+    const update = (event?: Event) => {
+      const target = event?.target
+      if (target instanceof Node && layerRef.current?.contains(target) === true) return
+      const next = measure()
+      if (next === null) return
+      setBox((current) => (current !== null && samePopoverBox(current, next) ? current : next))
     }
     update()
-    window.addEventListener('resize', update)
+    const onScroll = (event: Event) => update(event)
+    const onResize = () => update()
+    window.addEventListener('resize', onResize)
     // Scroll does not bubble, so listen in the capture phase: any scrollable
-    // ancestor of the chip is covered, and scrolling inside the card's own list
-    // does not move the layer.
-    window.addEventListener('scroll', update, true)
+    // ancestor of the chip is covered.
+    window.addEventListener('scroll', onScroll, true)
     return () => {
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onScroll, true)
     }
-  }, [explain.open])
+  }, [explain.open, measure])
 
   // Modal-ish dismissal without a scrim: Escape, or a press outside both the
   // layer and its trigger. Capture phase so a handler inside the transcript does
@@ -660,16 +709,32 @@ export function RecallExplainAction(props: RecallExplainActionProps) {
     }
   }, [explain.open, close])
 
-  // Move focus into the layer when it opens; `close` is what returns it.
+  // Focus enters the layer ONCE, when it opens; `close` is what returns it to the
+  // chip. The guard is load-bearing: `box` changes on every scroll that moves the
+  // chip, and an unguarded focus effect would snatch focus back to the close
+  // control each time (the bug this ref exists for). It also means a box update
+  // that arrives after the first paint still focuses the card when it mounts.
   useEffect(() => {
-    if (!explain.open || box === null) return
-    closeRef.current?.focus?.()
+    if (!explain.open) {
+      focusArmed.current = false
+      return
+    }
+    if (focusArmed.current) return
+    const closeControl = closeRef.current
+    if (closeControl === null) return
+    focusArmed.current = true
+    closeControl.focus?.()
   }, [explain.open, box])
 
   if (narrow) return null
   if (turn === undefined || prompt.length === 0) return null
 
   const count = explain.explanation?.entries.length ?? null
+  // The count is part of the accessible name once it exists: the visible chip is
+  // just the mark plus the number, so "Memory sources, 3 recalled" is what a
+  // screen reader should hear for it.
+  const label = count === null ? t('explain.label') : t('explain.chipLabel', { count })
+  const layerStyle: CSSProperties = box === null ? {} : popoverStyle(box)
 
   return (
     <span className="ove-explain-chip-wrap" data-dsh-plugin="openviking-enhance-recall">
@@ -679,7 +744,7 @@ export function RecallExplainAction(props: RecallExplainActionProps) {
         className={`ove-explain-chip${explain.open ? ' ove-explain-chip-open' : ''}`}
         aria-expanded={explain.open}
         aria-haspopup="dialog"
-        aria-label={t('explain.label')}
+        aria-label={label}
         title={t('explain.label')}
         onClick={() => (explain.open ? close() : open())}
       >
@@ -696,7 +761,7 @@ export function RecallExplainAction(props: RecallExplainActionProps) {
               ref={layerRef}
               className="ove-explain-popover"
               data-dsh-plugin="openviking-enhance-recall"
-              style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxHeight }}
+              style={layerStyle}
             >
               <ExplainCard
                 prompt={prompt}
