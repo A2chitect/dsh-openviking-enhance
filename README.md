@@ -2,10 +2,7 @@
 
 English | [中文](README.zh.md)
 
-**v0.3.0** · [Changelog](CHANGELOG.md)
-
-> The v0.3 Explain feature set below is under `Unreleased`; the version line and
-> package stay at 0.2.3 until `pnpm run release 0.3.0` promotes and tags it.
+**v0.3.1** · [Changelog](CHANGELOG.md)
 
 Brings your local [OpenViking](https://docs.openviking.ai) memory server into the
 DeepSeek Harness (DSH) Web GUI: a Studio panel in the left sidebar, a commit
@@ -78,6 +75,15 @@ The card is explicit that it is a **replay**: DSH does not retain the memory
 plugin's injected block, so claiming to show the historical injection would be
 false. Servers without the context face fall back to the per-target search and
 say so.
+
+The entry keeps a row of its own by default. If you would rather have it share
+the reply's own copy / like / branch row — the suggestion in
+[issue #9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9) — set
+`recallExplainPlacement` to `actions` in the Configure form: the trigger becomes
+a compact icon + count chip next to those actions, and the same card opens as a
+floating layer. It opens with the keyboard, closes on outside click, Escape or
+its close button, and a narrow window falls back to the dedicated row. Nothing is
+fetched until the card is opened in either layout.
 
 ![The Memory health tab with the session log and Doctor](assets/v03-after-health.png)
 
@@ -173,13 +179,15 @@ The same settings can still be written by hand in your profile's patch file
 | `showRecallPanel` | `true` | Interface switch: the Memory recall tab in the right sidebar |
 | `showRecallExplain` | `true` | Interface switch: the per-turn Memory sources entry in the conversation |
 | `showHealthPanel` | `true` | Interface switch: the Memory health tab and the Plugins-page health summary |
+| `recallExplainPlacement` | `turnTail` | Memory sources placement: its own row (`turnTail`) or a chip in the native action row (`actions`), which falls back to the row on narrow windows |
 
 ![The five interface switches in the plugin's Configure form](assets/v03-after-settings.png)
 
-The five **interface switches** control the five surfaces independently. They
-take effect as soon as you save — the GUI mounts or unmounts the surface without
-a reload or a restart. The **Configure** form itself is never hidden, so a
-surface switched off can always be switched back on there. Hiding the sidebar
+The five **interface switches** control the five surfaces independently, and the
+placement select next to them decides where the Memory sources entry is drawn.
+They take effect as soon as you save — the GUI mounts, unmounts or moves the
+surface without a reload or a restart. The **Configure** form itself is never
+hidden, so a surface switched off can always be switched back on there. Hiding the sidebar
 entry also unmounts the Studio page (it loads fresh when shown again), and hiding
 the recall tab closes an open recall page as soon as the conversation is back
 on screen — a page that is open in a background pane has to be closed by hand,

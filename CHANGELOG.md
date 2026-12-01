@@ -9,6 +9,51 @@ promotes to a dated section — see [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
+## 0.3.1 — 2026-12-01
+
+Placement. The per-turn memory-sources entry can now share the native action
+row for dense conversations, as suggested by a user in
+[#9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9). The 0.3.0
+layout remains the default.
+
+### Added
+
+- **A `recallExplainPlacement` option for the per-turn Memory sources entry.**
+  `turnTail` (the default) keeps the 0.3.0 row under each completed reply;
+  `actions` makes the trigger a compact icon + count chip in the native
+  copy/like/branch action row and opens the same replay card as a floating layer
+  (a portal to the page; outside click, Escape and the card's close button all
+  close it, and focus returns to the chip). On a narrow window the chip gives way
+  to the row, so the entry is never lost. Nothing is fetched before the card is
+  opened in either layout, and saving the option moves the entry without a
+  reload. It is edited as a select in the Configure form's Interface group.
+- The Configure form now has a select control and `config-ops.ts` validates an
+  enum field, so a staged value that is not one of the option's literals is
+  refused before any write.
+
+### Changed
+
+- Nothing changes unless the option is set: an unset value, a missing settings
+  service and a malformed value all keep the 0.3.0 row. The narrow-window
+  fallback is the same row, so the two layouts are never both visible.
+
+### 新增
+
+- **「记忆来源」入口新增 `recallExplainPlacement` 位置选项。** 默认 `turnTail`
+  保持 0.3.0 的独立一行；选 `actions` 后入口变成图标 + 数字的紧凑 chip，与复制 /
+  点赞 / 分叉同排，点开用浮层显示同一张重放卡片（浮层挂在页面上，点击外部、按
+  Esc 或卡片上的关闭按钮都会收起，焦点回到 chip）。窄屏时 chip 回落到独立一行，
+  入口不会丢失。两种布局都保持“打开卡片后才请求”，保存后入口立即换位、无需重载。
+  在 Configure 表单的「界面」分组里用下拉框选择。该建议来自
+  [#9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9)。
+- Configure 表单新增下拉控件，`config-ops.ts` 支持并校验枚举字段：不属于选项
+  字面量的暂存值会在写入前被拒绝。
+
+### 变更
+
+- 不设置该选项时行为完全不变：未设置、没有 settings 服务、或值不合法，都保持
+  0.3.0 的独立一行。窄屏回退用的也是同一行，因此两种布局不会同时出现。
+
 ## 0.3.0 — 2026-11-09
 
 Explain. v0.3 turns the dashboard from "what is the memory state" into "why is

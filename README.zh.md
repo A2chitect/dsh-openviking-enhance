@@ -2,10 +2,7 @@
 
 [English](README.md) | 中文
 
-**v0.3.0** · [更新记录](CHANGELOG.md)
-
-> 下面的 v0.3 Explain 功能位于 `Unreleased`；版本行与包版本保持 0.2.3，直到
-> `pnpm run release 0.3.0` 将其提升并打标签。
+**v0.3.1** · [更新记录](CHANGELOG.md)
 
 把本地 [OpenViking](https://docs.openviking.ai) 记忆服务接进 DeepSeek Harness
 （DSH）的 Web 界面：左侧边栏的 OpenViking Studio 面板、输入框下方的 commit 状态
@@ -61,6 +58,12 @@ OpenViking 拉进上下文的记忆——检索用的那句话（默认是本会
 
 卡片会明确说明这是**重放**：DSH 不保留记忆插件注入的原始文本，假装展示历史注入只会
 误导人。没有上下文接口的旧服务端会退回逐目标检索，并说明原因。
+
+入口默认独占一行。如果希望它和回复自己的复制 / 点赞 / 分叉按钮同排（这是
+[issue #9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9) 里的建议），
+在 Configure 表单里把 `recallExplainPlacement` 选为 `actions`：入口会变成紧挨这些按钮的
+图标 + 数字 chip，同一张卡片改为浮层展示——键盘可打开，点击外部、按 Esc 或卡片上的关闭
+按钮都会收起，窄屏则回落到独占一行。两种布局都只有在打开卡片后才会发起请求。
 
 ![右侧边栏的「记忆健康」页：会话日志与 Doctor](assets/v03-after-health.png)
 
@@ -147,12 +150,14 @@ dsh plugin --profile desktop remove dsh-openviking-enhance
 | `showRecallPanel` | `true` | 界面开关：右侧边栏的「记忆召回」tab |
 | `showRecallExplain` | `true` | 界面开关：每条回复下方的「记忆来源」入口 |
 | `showHealthPanel` | `true` | 界面开关：右侧边栏的「记忆健康」tab 与插件详情页健康摘要 |
+| `recallExplainPlacement` | `turnTail` | 「记忆来源」入口位置：独占一行（`turnTail`），或收成原生操作条里的 chip（`actions`，窄屏回落为独占一行） |
 
 ![插件配置表单里的五个界面开关](assets/v03-after-settings.png)
 
-五个**界面开关**分别控制这五个入口，**保存后立即生效**——界面会当场挂载或卸载对应入口，
-不需要重载窗口或重启应用。**Configure** 表单本身永远不会被隐藏，所以关掉的入口随时可以
-在这里重新打开。隐藏左侧入口会一并卸载 Studio 页面（重新打开后重新加载）；隐藏召回 tab
+五个**界面开关**分别控制这五个入口，旁边的位置下拉框决定「记忆来源」入口画在哪里。
+它们都**保存后立即生效**——界面会当场挂载、卸载或移动对应入口，不需要重载窗口或
+重启应用。**Configure** 表单本身永远不会被隐藏，所以关掉的入口随时可以在这里重新打开。
+隐藏左侧入口会一并卸载 Studio 页面（重新打开后重新加载）；隐藏召回 tab
 后不再提供该页，已打开的召回页会在回到对话时自动收起（若它在后台分屏里、不是激活页，
 则需要手动关闭——框架没有提供枚举标签页的接口）。
 
