@@ -403,6 +403,13 @@ function createShell({
         value: { ...(state.snapshot.value ?? {}), ...flags },
       })
     },
+    /** Edit the memory-sources placement the way the Configure select would. */
+    setPlacement(placement) {
+      controller.setSnapshot({
+        status: 'ready',
+        value: { ...(state.snapshot.value ?? {}), recallExplainPlacement: placement },
+      })
+    },
     notify() {
       for (const listener of [...state.listeners]) listener()
     },
@@ -568,6 +575,10 @@ check(
   decoded.includes('记忆召回') && decoded.includes('Memory recall'),
   'both languages ship in the bundle',
 )
+check(
+  decoded.includes('与操作按钮同排') && decoded.includes('Same row as the actions'),
+  'the placement copy ships in both languages',
+)
 // The locale half is a manifest dependency, not a Cordis service this plugin
 // waits for: a composition without it must still run the plugin (its copy then
 // falls back to the browser language), so the dependency is declared here and
@@ -584,6 +595,22 @@ check(
 )
 check(injectedCss?.includes('.ove-recall'), 'installs the recall panel stylesheet')
 check(injectedCss?.includes('.ove-explain-card'), 'installs the recall explanation stylesheet')
+check(
+  injectedCss?.includes('.ove-explain-chip') && injectedCss?.includes('.ove-explain-chip svg'),
+  'installs the action-row chip stylesheet',
+)
+check(
+  injectedCss?.includes('.ove-explain-popover') && injectedCss?.includes('position: fixed; z-index: 1100'),
+  'installs the floating-card stylesheet at the framework dialog layer',
+)
+check(
+  injectedCss?.includes('.ove-config-select') && injectedCss?.includes('.ove-config-select:disabled'),
+  'installs the placement select stylesheet',
+)
+check(
+  injectedCss?.includes('height: calc(28px + var(--dsh-content-font-delta, 0px))'),
+  'the chip follows the native action row 28px control rhythm',
+)
 check(injectedCss?.includes('.ove-health'), 'installs the memory health stylesheet')
 check(injectedCss?.includes('.ove-diff-line-add') && injectedCss?.includes('.ove-diff-line-remove'), 'installs the diff line styles')
 
@@ -1010,6 +1037,113 @@ check(
 )
 
 // ---------------------------------------------------------------------------
+// Scenario 8 — the memory-sources placement (an option, not a switch)
+// ---------------------------------------------------------------------------
+// The entry can have its own row (the 0.3.0 default) or a chip in the native
+// copy/like/branch action row, with the row kept as a narrow-window fallback.
+// What matters here is that the mount table swaps the registrations cleanly on a
+// live save: exactly one entry per placement, never both, and nothing mounted at
+// all while the switch is off.
+const rowPlacement = mountShell({ status: 'ready', value: { ...ALL_ON }, activeTab: openRecallTab() })
+check(rowPlacement.threw === null, `apply() does not throw with the default placement${throwReason(rowPlacement.threw)}`)
+check(
+  !isLive(rowPlacement.state, 'conversation.chat.assistant-actions'),
+  'the default placement registers no action-row chip',
+)
+check(
+  liveOf(rowPlacement.state, 'conversation.chat.turnTail').length === 1,
+  'the default placement registers exactly one turn-tail row',
+)
+check(rowPlacement.state.injectedKeys.length === 8, 'the default placement injects the same eight slots as 0.3.0')
+
+const actions = mountShell({ status: 'ready', value: { ...ALL_ON, recallExplainPlacement: 'actions' }, activeTab: openRecallTab() })
+check(actions.threw === null, `apply() does not throw with the action-row placement${throwReason(actions.threw)}`)
+const actionSeats = [...liveNames(actions.state)].sort()
+const ACTIONS_SEATS = [...BOOT_SEATS, 'conversation.chat.assistant-actions'].sort()
+check(
+  actionSeats.join(',') === ACTIONS_SEATS.join(','),
+  `the actions placement replaces the row registration with the chip plus its fallback (saw ${actionSeats.join(', ') || 'nothing'})`,
+)
+const chipFace = optionsByName(actions.state, 'conversation.chat.assistant-actions')?.inject?.('session-x')
+check(chipFace?.sessionId === 'session-x' && typeof chipFace?.openRecall === 'function', 'the chip receives the session and the recall-tab opener')
+const fallbackFace = optionsByName(actions.state, 'conversation.chat.turnTail')?.inject?.('session-x')
+check(fallbackFace?.sessionId === 'session-x' && typeof fallbackFace?.openRecall === 'function', 'the fallback row receives the same face')
+check(
+  liveOf(actions.state, 'conversation.chat.assistant-actions').length === 1 &&
+    liveOf(actions.state, 'conversation.chat.turnTail').length === 1,
+  'one chip and one fallback row: no duplicate entry is possible',
+)
+check(actions.state.reports.length === 0, `the actions placement reports no failure (saw ${actions.state.reports.join('; ') || 'none'})`)
+
+// A live save swaps the registration in place: the row is disposed before the
+// new pair is registered, so the transcript never holds two entries.
+const placementShell = mountShell({ status: 'ready', value: { ...ALL_ON }, activeTab: openRecallTab() })
+const switchCursor = placementShell.state.events.length
+placementShell.controller.setPlacement('actions')
+check(
+  isLive(placementShell.state, 'conversation.chat.assistant-actions') &&
+    liveOf(placementShell.state, 'conversation.chat.turnTail').length === 1,
+  'a live save to the actions placement swaps the row for the chip',
+)
+const rowDisposeAt = disposeIndex(placementShell.state, switchCursor, 'conversation.chat.turnTail')
+const chipRegisterAt = registerIndex(placementShell.state, switchCursor, 'conversation.chat.assistant-actions')
+check(
+  rowDisposeAt !== -1 && chipRegisterAt !== -1 && rowDisposeAt < chipRegisterAt,
+  'the old row is disposed before the chip is registered',
+)
+placementShell.controller.setPlacement('turnTail')
+check(
+  !isLive(placementShell.state, 'conversation.chat.assistant-actions') &&
+    liveOf(placementShell.state, 'conversation.chat.turnTail').length === 1,
+  'switching back to the row disposes the chip and restores exactly one row',
+)
+check(placementShell.state.injectedKeys.length === 11, 'each placement change re-injects only the memory-sources seat')
+
+// The switch owns the seat: with `showRecallExplain` off, a placement save mounts
+// nothing; the entry comes back in the new placement when the switch is turned on.
+const hiddenThenPlaced = mountShell({ status: 'ready', value: { ...ALL_ON }, activeTab: openRecallTab() })
+hiddenThenPlaced.controller.setFlags({ showRecallExplain: false })
+check(
+  !isLive(hiddenThenPlaced.state, 'conversation.chat.turnTail') &&
+    !isLive(hiddenThenPlaced.state, 'conversation.chat.assistant-actions'),
+  'the switch still unmounts the entry in either placement',
+)
+const hiddenCursor = hiddenThenPlaced.state.events.length
+hiddenThenPlaced.controller.setPlacement('actions')
+check(
+  hiddenThenPlaced.state.events.length === hiddenCursor,
+  'a placement save while the entry is hidden mounts nothing',
+)
+hiddenThenPlaced.controller.setFlags({ showRecallExplain: true })
+check(
+  isLive(hiddenThenPlaced.state, 'conversation.chat.assistant-actions') &&
+    liveOf(hiddenThenPlaced.state, 'conversation.chat.turnTail').length === 1,
+  'turning the switch back on mounts the entry in the placement saved while it was hidden',
+)
+
+// A malformed placement is the row, never a silent move of a working entry.
+const malformedPlacement = mountShell({
+  status: 'ready',
+  value: { ...ALL_ON, recallExplainPlacement: 'chip' },
+  activeTab: openRecallTab(),
+})
+check(malformedPlacement.threw === null, 'apply() does not throw on a malformed placement')
+check(
+  !isLive(malformedPlacement.state, 'conversation.chat.assistant-actions') &&
+    liveOf(malformedPlacement.state, 'conversation.chat.turnTail').length === 1,
+  'a malformed placement keeps the 0.3.0 row',
+)
+
+// A composition without the settings service has no placement answer: the row,
+// exactly as before the option existed.
+const noSettingsPlacement = mountShell({ status: 'ready', value: { ...ALL_OFF }, settings: false, activeTab: openRecallTab() })
+check(
+  !isLive(noSettingsPlacement.state, 'conversation.chat.assistant-actions') &&
+    liveOf(noSettingsPlacement.state, 'conversation.chat.turnTail').length === 1,
+  'without the settings service the memory sources stay in the 0.3.0 row',
+)
+
+// ---------------------------------------------------------------------------
 // Style parity: the recall panel is styled from the shipped right-Sidebar tabs
 // ---------------------------------------------------------------------------
 // Each check below pins one of those copied declarations. The source is named per
@@ -1125,6 +1259,10 @@ check(
 check(
   !required.some((id) => id.startsWith('@deepseek-ai/dsh-client-ui-')),
   `no cross-package icon dependency (required: ${required.join(', ') || 'nothing'})`,
+)
+check(
+  required.includes('react-dom'),
+  `the floating layer portals through the shell's react-dom, not a bundled copy (required: ${required.join(', ') || 'nothing'})`,
 )
 
 // The failed-extraction state is the one thing nothing else in the system shows.

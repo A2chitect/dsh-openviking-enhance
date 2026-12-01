@@ -17,11 +17,19 @@ import assert from 'node:assert/strict'
 
 import {
   DEFAULT_FEATURE_FLAGS,
+  DEFAULT_RECALL_EXPLAIN_PLACEMENT,
+  DEFAULT_UI_SETTINGS,
   FEATURE_CONFIG_FIELDS,
   FEATURE_ORDER,
+  RECALL_EXPLAIN_PLACEMENTS,
+  RECALL_EXPLAIN_PLACEMENT_CONFIG_FIELD,
   featureFlagsFrom,
+  recallExplainPlacementFrom,
   sameFeatureFlags,
+  sameUiSettings,
+  uiSettingsFrom,
   watchFeatureFlags,
+  watchUiSettings,
 } from '../src/client/feature-toggles.ts'
 
 const ALL_ON = {
@@ -271,4 +279,113 @@ test('an absent settings service is silent rather than fatal', () => {
   const calls = []
   assert.doesNotThrow(() => watchFeatureFlags(context, 'openviking-enhance', (flags) => calls.push(flags)))
   assert.deepEqual(calls, [])
+})
+
+// ---------------------------------------------------------------------------
+// The placement: a choice, not a switch
+// ---------------------------------------------------------------------------
+//
+// The memory-sources entry has two placements. The default must stay the 0.3.0
+// row — moving a working entry is an explicit choice — and a malformed or stale
+// value must never move it. These pin the read; the mount swap is checked
+// against the built bundle in `scripts/smoke-client.mjs`.
+
+test('the placement defaults to the 0.3.0 row and only a literal actions moves it', () => {
+  assert.equal(DEFAULT_RECALL_EXPLAIN_PLACEMENT, 'turnTail')
+  assert.deepEqual([...RECALL_EXPLAIN_PLACEMENTS], ['turnTail', 'actions'])
+  assert.equal(RECALL_EXPLAIN_PLACEMENT_CONFIG_FIELD, 'recallExplainPlacement')
+
+  assert.equal(recallExplainPlacementFrom({ recallExplainPlacement: 'actions' }), 'actions')
+  assert.equal(recallExplainPlacementFrom({ recallExplainPlacement: 'turnTail' }), 'turnTail')
+  // Missing, malformed, or a value from a newer schema keeps the row: the chip is
+  // never a silent upgrade of an existing installation.
+  for (const value of [
+    undefined,
+    null,
+    {},
+    { recallExplainPlacement: 'Actions' },
+    { recallExplainPlacement: 'chip' },
+    { recallExplainPlacement: true },
+    { recallExplainPlacement: 1 },
+  ]) {
+    assert.equal(recallExplainPlacementFrom(value), 'turnTail', `${JSON.stringify(value)} keeps the row`)
+  }
+})
+
+test('the UI settings combine the switches and the placement, and both decide equality', () => {
+  assert.deepEqual(DEFAULT_UI_SETTINGS, {
+    flags: DEFAULT_FEATURE_FLAGS,
+    recallExplainPlacement: 'turnTail',
+  })
+  const actions = uiSettingsFrom({ showRecallPanel: false, recallExplainPlacement: 'actions' })
+  assert.deepEqual(actions, {
+    flags: { sidebarEntry: true, commitStatus: true, recallPanel: false, recallExplain: true, healthPanel: true },
+    recallExplainPlacement: 'actions',
+  })
+  // An unchanged answer is unchanged; a move of the entry alone is a change, so
+  // the mount table hears about it.
+  assert.equal(sameUiSettings(DEFAULT_UI_SETTINGS, uiSettingsFrom({})), true)
+  assert.equal(
+    sameUiSettings(DEFAULT_UI_SETTINGS, { ...DEFAULT_UI_SETTINGS, recallExplainPlacement: 'actions' }),
+    false,
+  )
+  assert.equal(
+    sameUiSettings(DEFAULT_UI_SETTINGS, {
+      ...DEFAULT_UI_SETTINGS,
+      flags: { ...DEFAULT_FEATURE_FLAGS, recallExplain: false },
+    }),
+    false,
+  )
+})
+
+test('the watcher publishes a placement change and not a repeated one', () => {
+  const shell = fakeShell({ status: 'ready', value: { ...FORM_ALL_ON } })
+  const calls = []
+  const dispose = watchUiSettings(shell.context, 'openviking-enhance', (settings) => calls.push(settings))
+
+  assert.equal(calls.length, 1, 'the ready snapshot is published immediately')
+  assert.deepEqual(calls[0], { flags: ALL_ON, recallExplainPlacement: 'turnTail' })
+
+  // A placement-only edit is a change: it must remount the seat in the new slot.
+  shell.controller.setSnapshot({
+    status: 'ready',
+    value: { ...FORM_ALL_ON, recallExplainPlacement: 'actions' },
+  })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls.at(-1), { flags: ALL_ON, recallExplainPlacement: 'actions' })
+
+  // The same answer again, or a notification with no change, is not re-emitted.
+  shell.controller.notify()
+  assert.equal(calls.length, 2)
+  shell.controller.setSnapshot({
+    status: 'ready',
+    value: { ...FORM_ALL_ON, recallExplainPlacement: 'actions' },
+  })
+  assert.equal(calls.length, 2, 'an unchanged answer mounts nothing again')
+
+  // A not-ready snapshot is not permission to move the entry back.
+  shell.controller.setSnapshot({ status: 'loading' })
+  assert.equal(calls.length, 2)
+
+  dispose()
+  shell.controller.setSnapshot({ status: 'ready', value: { ...FORM_ALL_ON } })
+  assert.equal(calls.length, 2, 'a disposed watcher stops speaking')
+})
+
+test('the feature-flags watcher keeps speaking only about the switches', () => {
+  const shell = fakeShell({ status: 'ready', value: { ...FORM_ALL_ON } })
+  const calls = []
+  const dispose = watchFeatureFlags(shell.context, 'openviking-enhance', (flags) => calls.push(flags))
+  assert.deepEqual(calls, [ALL_ON])
+  shell.controller.setSnapshot({
+    status: 'ready',
+    value: { ...FORM_ALL_ON, recallExplainPlacement: 'actions' },
+  })
+  assert.equal(calls.length, 1, 'a placement-only change is not a switch change')
+  shell.controller.setSnapshot({
+    status: 'ready',
+    value: { ...FORM_ALL_ON, showRecallExplain: false, recallExplainPlacement: 'actions' },
+  })
+  assert.deepEqual(calls.at(-1), { ...ALL_ON, recallExplain: false })
+  dispose()
 })

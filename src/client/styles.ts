@@ -431,6 +431,18 @@ button.ove-pill-errored:hover, button.ove-pill-errored[aria-expanded="true"] {
   accent-color: var(--dsw-alias-state-business-primary);
 }
 .ove-config-check:disabled { opacity: .4; cursor: not-allowed; }
+/* The placement choice is a select, not a switch: two first-class layouts, and
+   the 0.3.0 row stays the default. It sits on the same row rhythm as the
+   switches and uses the shipped Input metrics (32px, border-l4, radius-md). */
+.ove-config-select-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ove-config-select {
+  box-sizing: border-box; height: 32px; min-width: 190px; padding: 0 8px; cursor: pointer;
+  border: .5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1); outline: none;
+  font: inherit; font-size: 13px; color: var(--dsw-alias-label-primary);
+}
+.ove-config-select:focus { border-color: var(--dsw-alias-state-business-primary); }
+.ove-config-select:disabled { opacity: .6; cursor: not-allowed; }
 
 /* ---- Recall explanation (conversation turn tail) ------------------------ */
 .ove-explain { display: block; margin: 2px 0 4px; font-size: 12px; line-height: 18px; }
@@ -532,6 +544,46 @@ button.ove-pill-errored:hover, button.ove-pill-errored[aria-expanded="true"] {
   background: 0 0; border: 0; cursor: pointer;
 }
 .ove-explain-link:hover { text-decoration: underline; }
+
+/* ---- Recall explanation, native-action-row placement -------------------- */
+/* The chip is one more control in the framework's copy/like/branch row: it
+   imitates that row's 28px control rhythm (the framework's own classes are
+   hashed module names, so they are not reused as selectors). */
+.ove-explain-chip-wrap { display: inline-flex; align-items: center; min-width: 0; }
+.ove-explain-chip {
+  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: calc(28px + var(--dsh-content-font-delta, 0px));
+  min-width: calc(28px + var(--dsh-content-font-delta, 0px));
+  padding: 0 6px; cursor: pointer;
+  font: inherit; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary); background: 0 0; border: 0;
+  border-radius: var(--dsw-radius-sm);
+}
+.ove-explain-chip svg {
+  flex: none;
+  width: calc(15px + var(--dsh-content-font-delta, 0px));
+  height: calc(15px + var(--dsh-content-font-delta, 0px));
+}
+.ove-explain-chip:hover, .ove-explain-chip-open {
+  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover);
+}
+.ove-explain-chip:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 1px;
+}
+.ove-explain-chip-count { line-height: 1; }
+
+/* The floating layer. popoverBox supplies left/top/width/max-height inline;
+   the card inside keeps the inline card's own content metrics and scrolls. */
+.ove-explain-popover {
+  position: fixed; z-index: 1100; box-sizing: border-box;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.ove-explain-popover > .ove-explain-card {
+  box-sizing: border-box; width: 100%; max-width: none; max-height: none; margin-top: 0;
+  flex: 0 1 auto; min-height: 0; overflow: auto;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
 
 /* ---- Commit diff browser ------------------------------------------------ */
 .ove-diff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }

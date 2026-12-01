@@ -63,7 +63,7 @@ test('nothing staged is an empty list, and unknown keys are ignored', () => {
   assert.deepEqual(configOps(FIELDS, { nonsense: 'x' }), { ok: true, ops: [] })
 })
 
-// The three interface switches are booleans the form stages as strings. They must
+// The interface switches are booleans the form stages as strings. They must
 // reach the host as real booleans: `Boolean('false')` is `true`, so a coercion
 // here would silently turn "hide this surface" into "show it".
 const BOOLEAN_FIELDS = [
@@ -135,6 +135,59 @@ test('one unusable boolean refuses the whole list, not just its own edit', () =>
   })
   assert.equal(result.ok, false)
   assert.equal(result.field, 'showCommitStatus')
+})
+
+// The placement is an enum: the select offers exactly the schema's literals, and
+// the staged value must reach the host unchanged. A stale draft or a caller typo
+// has to be refused — the host's schema rejects it, and a silent fallback would
+// move the entry without the user asking.
+const ENUM_FIELDS = [{ key: 'recallExplainPlacement', enum: ['turnTail', 'actions'] }]
+
+test('an enum field is submitted as its literal, unchanged', () => {
+  assert.deepEqual(configOps(ENUM_FIELDS, { recallExplainPlacement: 'actions' }), {
+    ok: true,
+    ops: [{ op: 'set', path: ['recallExplainPlacement'], value: 'actions' }],
+  })
+  assert.deepEqual(configOps(ENUM_FIELDS, { recallExplainPlacement: 'turnTail' }).ops[0], {
+    op: 'set',
+    path: ['recallExplainPlacement'],
+    value: 'turnTail',
+  })
+})
+
+test('clearing an enum field is an unset, restoring the schema default', () => {
+  // The Default control stages the empty string for every kind of field; for the
+  // placement that is `unset` (which resolves to turnTail), not a written value.
+  assert.deepEqual(configOps(ENUM_FIELDS, { recallExplainPlacement: '' }), {
+    ok: true,
+    ops: [{ op: 'unset', path: ['recallExplainPlacement'] }],
+  })
+})
+
+test('an enum field with a value it does not offer is refused, and names the field', () => {
+  for (const staged of ['sidebar', 'Actions', 'turn-tail', ' turnTail', 'true']) {
+    const result = configOps(ENUM_FIELDS, { recallExplainPlacement: staged })
+    assert.equal(result.ok, false, `${JSON.stringify(staged)} must be refused`)
+    assert.equal(result.field, 'recallExplainPlacement')
+    assert.equal('ops' in result, false, 'nothing is submitted when a field is refused')
+  }
+})
+
+test('the enum branch claims only its own field, even beside boolean and numeric ones', () => {
+  const fields = [...FIELDS, ...BOOLEAN_FIELDS, ...ENUM_FIELDS]
+  const result = configOps(fields, {
+    endpoint: 'http://127.0.0.1:1933',
+    cacheTtlMs: '3000',
+    showSidebarEntry: 'true',
+    recallExplainPlacement: 'actions',
+  })
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.ops, [
+    { op: 'set', path: ['endpoint'], value: 'http://127.0.0.1:1933' },
+    { op: 'set', path: ['cacheTtlMs'], value: 3000 },
+    { op: 'set', path: ['showSidebarEntry'], value: true },
+    { op: 'set', path: ['recallExplainPlacement'], value: 'actions' },
+  ])
 })
 
 test('a boolean field is not parsed as a number, and vice versa', () => {

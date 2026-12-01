@@ -13,9 +13,16 @@
  *   sidebar.panellist          list, root      owner {size, active}  → panel icon
  *   main                       keyed, root     key must equal the panellist id
  *   conversation.composer.dock list, session   inject(sessionId)     → status pill
- *   conversation.chat.turnTail list, session   inject(sessionId)     → memory-sources card
+ *   conversation.chat.turnTail list, session   inject(sessionId)     → memory-sources row
+ *   conversation.chat.assistant-actions
+ *                              list, session   owner {messageId}     → memory-sources chip
  *   plugins.row.config         keyed, root     key = package#row      → settings form
  *   plugins.detail.section     list, root      subject               → health summary
+ *
+ * The last memory-sources seat is placement-dependent: `recallExplainPlacement`
+ * is `turnTail` by default (the 0.3.0 row, the only registration then), or
+ * `actions`, which registers the chip and keeps the row as a narrow-window
+ * fallback. The two never render together: both read the same media query.
  *
  * Plus two tab types in the right Sidebar (recall and Memory health), registered
  * in two stages because that is the only contract the framework offers:
@@ -34,6 +41,8 @@
  *    and returns to the conversation by itself); the recall tab drops its body
  *    and then its type, while the switch additionally closes an open recall page
  *    (immediately when a surface is mounted, otherwise on its return);
+ *  - a placement change re-mounts the memory-sources seat in place (the slot it
+ *    registers into changes), after the switches have been applied;
  *  - `plugins.row.config` is registered unconditionally: the Configure form is
  *    the only way back after a surface has been hidden, so it must never be
  *    behind a switch itself.
@@ -50,17 +59,22 @@ import { StudioPanel } from './studio-panel.tsx'
 import { CommitStatusPill } from './commit-status.tsx'
 // Exported for the server-rendered component tests; the shell only reads apply/inject.
 export { DiffEntry, DiffView } from './commit-status.tsx'
+// Likewise exported for the component tests: the floating card is a portal, which
+// the server renderer cannot render, so its markup is pinned through this export.
+export { ExplainCard } from './recall-explain.tsx'
 import { RecallPanel } from './recall-panel.tsx'
-import { RecallExplainTail } from './recall-explain.tsx'
+import { RecallExplainAction, RecallExplainFallbackTail, RecallExplainTail } from './recall-explain.tsx'
 import { HealthPanel } from './health-panel.tsx'
 import { PluginHealthSection } from './plugin-health.tsx'
 import { ConfigPage } from './config-page.tsx'
 import { attachLocale, t } from './locale.ts'
 import {
-  DEFAULT_FEATURE_FLAGS,
+  DEFAULT_UI_SETTINGS,
   FEATURE_ORDER,
-  watchFeatureFlags,
+  watchUiSettings,
   type FeatureFlags,
+  type RecallExplainPlacement,
+  type UiSettings,
 } from './feature-toggles.ts'
 
 /** Client services this half waits for before `apply` runs. */
@@ -181,6 +195,13 @@ export function apply(context: ClientContext): void {
   const disposers: Array<() => void> = []
   /** Live mounts, keyed by the switch that owns them. */
   const mounted = new Map<keyof FeatureFlags, () => void>()
+
+  /**
+   * Where the memory-sources entry is drawn, as last answered by the settings
+   * form. `turnTail` until an answer says otherwise, which is the 0.3.0 layout
+   * and the fallback when the settings service is absent.
+   */
+  let placement: RecallExplainPlacement = DEFAULT_UI_SETTINGS.recallExplainPlacement
 
   // The app's language, for every string this half renders. Read live by `t()`,
   // so switching the app's locale does not need a reload.
@@ -368,32 +389,93 @@ export function apply(context: ClientContext): void {
   /**
    * The per-turn recall explanation, contributed to the conversation itself.
    *
-   * `conversation.chat.turnTail` is additive: it appends a row under a completed
-   * turn and never replaces the user or assistant renderers. The inject face
-   * carries the session and a way to open the full recall tab, because the tab
-   * service is not reachable from inside a conversation component.
+   * `turnTail` (the default) is additive: it appends a row under a completed
+   * turn and never replaces the user or assistant renderers. `actions` moves the
+   * trigger into the native copy/like/branch action row as a compact chip and
+   * keeps the row registered as the narrow-window fallback — the two share one
+   * media query, so exactly one of them renders at a time.
+   *
+   * The inject face carries the session and a way to open the full recall tab,
+   * because the tab service is not reachable from inside a conversation
+   * component. Both halves of the face are identical in both placements; the
+   * fallback is selected by component, not by a flag on the face.
    */
   function mountRecallExplain(): () => void {
-    return slots.inject('conversation.chat.turnTail', () =>
-      slots.register(
-        {
-          name: 'conversation.chat.turnTail',
-          id: 'openviking-recall-explain',
-          order: 10,
-          inject: (sessionId: string) => ({
-            sessionId,
-            openRecall: () => {
-              try {
-                sidebarRight?.openTab?.(RECALL_TAB_KIND)
-              } catch (error) {
-                report(context, error)
-              }
-            },
-          }),
-        },
-        RecallExplainTail,
-      ),
-    )
+    const face = (sessionId: string) => ({
+      sessionId,
+      openRecall: () => {
+        try {
+          sidebarRight?.openTab?.(RECALL_TAB_KIND)
+        } catch (error) {
+          report(context, error)
+        }
+      },
+    })
+    const disposers: Array<() => void> = []
+    try {
+      if (placement === 'actions') {
+        // Narrow-window fallback: the 0.3.0 row, drawn only while the chip's
+        // window is too narrow for the action row's chip to be useful.
+        disposers.push(
+          slots.inject('conversation.chat.turnTail', () =>
+            slots.register(
+              {
+                name: 'conversation.chat.turnTail',
+                id: 'openviking-recall-explain',
+                order: 10,
+                inject: face,
+              },
+              RecallExplainFallbackTail,
+            ),
+          ),
+        )
+        disposers.push(
+          slots.inject('conversation.chat.assistant-actions', () =>
+            slots.register(
+              {
+                name: 'conversation.chat.assistant-actions',
+                id: 'openviking-recall-explain',
+                order: 10,
+                inject: face,
+              },
+              RecallExplainAction,
+            ),
+          ),
+        )
+      } else {
+        disposers.push(
+          slots.inject('conversation.chat.turnTail', () =>
+            slots.register(
+              {
+                name: 'conversation.chat.turnTail',
+                id: 'openviking-recall-explain',
+                order: 10,
+                inject: face,
+              },
+              RecallExplainTail,
+            ),
+          ),
+        )
+      }
+    } catch (error) {
+      for (const dispose of disposers.reverse()) {
+        try {
+          dispose()
+        } catch (cleanupError) {
+          report(context, cleanupError)
+        }
+      }
+      throw error
+    }
+    return () => {
+      for (const dispose of disposers.reverse()) {
+        try {
+          dispose()
+        } catch (error) {
+          report(context, error)
+        }
+      }
+    }
   }
 
   /**
@@ -583,21 +665,58 @@ export function apply(context: ClientContext): void {
     }
   }
 
-  /** Apply one settings answer to every surface. */
-  function applyFlags(flags: FeatureFlags): void {
-    for (const feature of FEATURE_ORDER) applyFeature(feature, flags[feature])
+  /**
+   * Re-register the memory-sources seat after a placement change.
+   *
+   * The placement decides which slot the seat registers into, so it cannot be
+   * applied to a live registration in place: the old registration is disposed and
+   * the new one mounted. Only a mounted surface is remounted — a hidden one picks
+   * the new placement up when the switch turns it back on.
+   */
+  function remountRecallExplain(): void {
+    const live = mounted.get('recallExplain')
+    if (live === undefined) return
+    mounted.delete('recallExplain')
+    try {
+      live()
+    } catch (error) {
+      report(context, error)
+    }
+    try {
+      mounted.set('recallExplain', mounts.recallExplain())
+    } catch (error) {
+      report(context, error)
+    }
   }
 
-  // Start from the pre-switch behaviour: everything on. A settings answer that
-  // arrives later (or a stored `false`) turns the chosen surfaces off; one that
-  // never arrives leaves the plugin exactly as it shipped.
-  applyFlags(DEFAULT_FEATURE_FLAGS)
+  /**
+   * Apply one settings answer.
+   *
+   * Switches first, then the placement: a surface that a switch just turned off
+   * has no registration left to remount, and one it turned on has already mounted
+   * with the current placement. The switches dedupe on their own (no churn for an
+   * unchanged answer); the placement only remounts when its value actually
+   * changed.
+   */
+  function applyUiSettings(settings: UiSettings): void {
+    const nextPlacement = settings.recallExplainPlacement
+    const placementChanged = nextPlacement !== placement
+    placement = nextPlacement
+    for (const feature of FEATURE_ORDER) applyFeature(feature, settings.flags[feature])
+    if (placementChanged) remountRecallExplain()
+  }
 
-  // Watch the switches for the rest of the page's life. The callback runs when a
-  // ready snapshot is already held, so a persisted `false` applies on boot too.
+  // Start from the pre-switch behaviour: everything on, in the 0.3.0 layout. A
+  // settings answer that arrives later (or a stored `false`/`actions`) changes it;
+  // one that never arrives leaves the plugin exactly as it shipped.
+  applyUiSettings(DEFAULT_UI_SETTINGS)
+
+  // Watch the settings for the rest of the page's life. The callback runs when a
+  // ready snapshot is already held, so a persisted `false` or placement applies
+  // on boot too.
   let stopWatching = (): void => {}
   try {
-    stopWatching = watchFeatureFlags(context, SETTINGS_NAMESPACE, applyFlags)
+    stopWatching = watchUiSettings(context, SETTINGS_NAMESPACE, applyUiSettings)
   } catch (error) {
     report(context, error)
   }

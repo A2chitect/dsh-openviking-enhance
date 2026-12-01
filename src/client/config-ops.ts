@@ -4,9 +4,10 @@
  * This is the part of the form that decides what the host is actually asked to
  * do, and it is deliberately not a React concern: clearing a field is an `unset`
  * (which restores the layer beneath) rather than a write of an empty string,
- * numbers are parsed, and a value the schema cannot accept is refused before any
- * request leaves. Keeping it here means `test/config-ops.test.mjs` can pin those
- * three rules without rendering anything.
+ * numbers are parsed, an enum choice is checked against the values the schema
+ * accepts, and a value the schema cannot accept is refused before any request
+ * leaves. Keeping it here means `test/config-ops.test.mjs` can pin those rules
+ * without rendering anything.
  */
 import type { SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -15,12 +16,14 @@ export interface ConfigOpField {
   readonly key: string
   /** A field the schema declares as a number. */
   readonly numeric?: boolean
-  /**
-   * A field the schema declares as a boolean. The form stages the two strings
-   * `'true'`/`'false'` and an empty string for "default"; anything else is a bug
-   * in the caller's table rather than a value to guess at.
-   */
+  /** A field the schema declares as a boolean. */
   readonly boolean?: boolean
+  /**
+   * A field the schema declares as an enum of string literals. The form's
+   * control offers exactly these values, so anything else is a bug in the
+   * caller's table (or a stale staged value) rather than a value to guess at.
+   */
+  readonly enum?: readonly string[]
 }
 
 export type ConfigOpsResult =
@@ -58,6 +61,14 @@ export function configOps(
       // (`Boolean('false')` would be true — the trap this branch exists for).
       if (staged !== 'true' && staged !== 'false') return { ok: false, field: key }
       ops.push({ op: 'set', path: [key], value: staged === 'true' })
+      continue
+    }
+    if (field.enum !== undefined) {
+      // The select only offers these values. Refusing anything else keeps a
+      // stale draft or a caller's typo from writing a value the host's schema
+      // would reject — or worse, silently fall back on.
+      if (!field.enum.includes(staged)) return { ok: false, field: key }
+      ops.push({ op: 'set', path: [key], value: staged })
       continue
     }
     if (field.numeric === true) {
