@@ -62,8 +62,12 @@ OpenViking 拉进上下文的记忆——检索用的那句话（默认是本会
 入口默认独占一行。如果希望它和回复自己的复制 / 点赞 / 分叉按钮同排（这是
 [issue #9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9) 里的建议），
 在 Configure 表单里把 `recallExplainPlacement` 选为 `actions`：入口会变成紧挨这些按钮的
-图标 + 数字 chip，同一张卡片改为浮层展示——键盘可打开，点击外部、按 Esc 或卡片上的关闭
-按钮都会收起，窄屏则回落到独占一行。两种布局都只有在打开卡片后才会发起请求。
+紧凑 chip（图标，首次打开卡片后才带上命中条数），同一张卡片改为浮层展示——键盘可打开，
+点击外部、按 Esc 或卡片上的关闭按钮都会收起，窄屏则回落到独占一行。两种布局都只有在
+打开卡片后才会发起请求。它使用的 `assistant-actions` 槽位在 DSH 0.2.0-rc.2、0.2.1-rc.5
+与 0.2.2-rc.5 中都存在；浮层通过 shell 自带的 `react-dom` 渲染，已在 0.2.2-rc.5 上验证。
+
+![与操作按钮同排的「记忆来源」chip](assets/v031-after-actions-turn-footer.png)
 
 ![右侧边栏的「记忆健康」页：会话日志与 Doctor](assets/v03-after-health.png)
 
@@ -152,7 +156,7 @@ dsh plugin --profile desktop remove dsh-openviking-enhance
 | `showHealthPanel` | `true` | 界面开关：右侧边栏的「记忆健康」tab 与插件详情页健康摘要 |
 | `recallExplainPlacement` | `turnTail` | 「记忆来源」入口位置：独占一行（`turnTail`），或收成原生操作条里的 chip（`actions`，窄屏回落为独占一行） |
 
-![插件配置表单里的五个界面开关](assets/v03-after-settings.png)
+![插件配置表单里的五个界面开关与「记忆来源」位置选择](assets/v031-after-settings.png)
 
 五个**界面开关**分别控制这五个入口，旁边的位置下拉框决定「记忆来源」入口画在哪里。
 它们都**保存后立即生效**——界面会当场挂载、卸载或移动对应入口，不需要重载窗口或
@@ -206,9 +210,10 @@ Studio 面板和胶囊照常工作。
 - OpenViking 会定期清理 commit 任务记录，所以失败列表只覆盖最近的提交；归档文件
   本身是永久的。
 - 插件的内部接口只接受本机 loopback 且来自 DSH 窗口自身来源的请求。
-- `assets/` 里的 v0.3 截图来自 `scripts/screenshot-fixture.mjs` 的替身服务与 mock 模型，
-  浅色主题、1440×900 视口；`v03-before-*` 是同一 DSH 0.2.2 web profile 中已发布的
-  v0.2.3 构建。截图不含真实记忆数据或账号。
+- `assets/` 里的 v0.3 与 v0.3.1 截图来自 `scripts/screenshot-fixture.mjs` 的替身服务与
+  mock 模型，浅色主题、1440×900 视口，使用同一套封闭的 DSH 0.2.2-rc.5 运行时与同一
+  流程；`v03-before-*` / `v031-before-*` 分别是已发布的 v0.2.3 / v0.3.0 构建，
+  `*-after-*` 是各版本发布的构建。截图不含真实记忆数据或账号。
 
 ## 开发
 
