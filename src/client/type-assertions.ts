@@ -14,7 +14,7 @@ import { OpenVikingIcon } from './openviking-icon.tsx'
 import { StudioPanel } from './studio-panel.tsx'
 import { CommitStatusPill } from './commit-status.tsx'
 import { RecallPanel } from './recall-panel.tsx'
-import { RecallExplainTail } from './recall-explain.tsx'
+import { RecallExplainAction, RecallExplainFallbackTail, RecallExplainTail } from './recall-explain.tsx'
 import { HealthPanel } from './health-panel.tsx'
 import { PluginHealthSection } from './plugin-health.tsx'
 import { ConfigPage } from './config-page.tsx'
@@ -42,6 +42,27 @@ slots.register(
   },
   RecallExplainTail,
 )
+// The actions placement: the same seat as a chip in the native action row, plus
+// the row as a narrow-window fallback. Both are session list slots, so both need
+// an `inject` face.
+slots.register(
+  {
+    name: 'conversation.chat.assistant-actions',
+    id: 'openviking-recall-explain',
+    order: 10,
+    inject: (sessionId: string) => ({ sessionId, openRecall: () => {} }),
+  },
+  RecallExplainAction,
+)
+slots.register(
+  {
+    name: 'conversation.chat.turnTail',
+    id: 'openviking-recall-explain',
+    order: 10,
+    inject: (sessionId: string) => ({ sessionId, openRecall: () => {} }),
+  },
+  RecallExplainFallbackTail,
+)
 slots.register(
   { name: 'sidebar.right.pane.tab', key: 'dsh-openviking-enhance:health', inject: (sessionId: string) => ({ sessionId }) },
   HealthPanel,
@@ -67,5 +88,9 @@ slots.register({ name: 'sidebar.right.pane.tab', key: 'x' }, RecallPanel)
 slots.register({ name: 'plugins.row.config', key: 'x', inject: (sessionId: string) => ({ sessionId }) }, ConfigPage)
 // @ts-expect-error the turn-tail seat is a session slot: no inject means no session
 slots.register({ name: 'conversation.chat.turnTail', id: 'x', order: 1 }, RecallExplainTail)
+// @ts-expect-error the assistant-actions seat is a session slot too: no inject means no session
+slots.register({ name: 'conversation.chat.assistant-actions', id: 'x', order: 1 }, RecallExplainAction)
+// @ts-expect-error a keyed slot is addressed by `key`; assistant-actions is a list
+slots.register({ name: 'conversation.chat.assistant-actions', key: 'x', inject: (sessionId: string) => ({ sessionId }) }, RecallExplainAction)
 // @ts-expect-error the component must accept the props its slot hands it
 slots.register({ name: 'sidebar.panellist', id: 'x' }, (props: { nope: number }) => null)

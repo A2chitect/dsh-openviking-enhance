@@ -9,6 +9,71 @@ promotes to a dated section — see [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
+Placement. The per-turn memory-sources entry can now share the native action
+row for dense conversations, as suggested by a user in
+[#9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9). The 0.3.0
+layout remains the default.
+
+### Added
+
+- **A `recallExplainPlacement` option for the per-turn Memory sources entry.**
+  `turnTail` (the default) keeps the 0.3.0 row under each completed reply;
+  `actions` makes the trigger a labeled chip in the native action row — its
+  mark, the localized "Memory sources" label, plus the recalled count once the
+  card has been opened — placed after the token-usage panel and before the
+  timestamp. The same replay card opens as a floating layer at the
+  in-conversation card's type size (a portal to the page; outside click, Escape
+  and the card's close button all close it, and focus returns to the chip). On a
+  narrow window the chip gives way to the row, so the entry is never lost.
+  Nothing is fetched before the card is opened in either layout, and saving the
+  option moves the entry without a reload. It is edited as a select in the
+  Configure form's Interface group.
+- The Configure form now has a select control and `config-ops.ts` validates an
+  enum field, so a staged value that is not one of the option's literals is
+  refused before any write.
+
+### Changed
+
+- Nothing changes unless the option is set: an unset value, a missing settings
+  service and a malformed value all keep the 0.3.0 row. The narrow-window
+  fallback is the same row, so the two layouts are never both visible.
+
+### Verified
+
+- DSH desktop 0.2.2-rc.5 runtime and OpenViking 0.5.5, with the full
+  before/after GUI matrix: the default layout is identical to 0.3.0, the actions
+  chip, floating card, narrow-window fallback and live placement switch all
+  render and behave, and `recallExplainPlacement` round-trips through the
+  Configure form in both languages. The automated gates (`pnpm test`: type
+  check, package contract, unit tests, and both smoke harnesses — the live one
+  against a real OpenViking server) are green on the release commit.
+
+### 新增
+
+- **「记忆来源」入口新增 `recallExplainPlacement` 位置选项。** 默认 `turnTail`
+  保持 0.3.0 的独立一行；选 `actions` 后入口变成带文字的 chip（图标 + 「记忆来源」
+  文字，首次打开卡片后再带上命中条数），排在 token 用量之后、时间戳之前，点开用
+  浮层显示同一张重放卡片，字号与对话内的卡片一致（浮层挂在页面上，点击外部、按 Esc
+  或卡片上的关闭按钮都会收起，焦点回到 chip）。窄屏时 chip 回落到独立一行，
+  入口不会丢失。两种布局都保持“打开卡片后才请求”，保存后入口立即换位、无需重载。
+  在 Configure 表单的「界面」分组里用下拉框选择。该建议来自
+  [#9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9)。
+- Configure 表单新增下拉控件，`config-ops.ts` 支持并校验枚举字段：不属于选项
+  字面量的暂存值会在写入前被拒绝。
+
+### 变更
+
+- 不设置该选项时行为完全不变：未设置、没有 settings 服务、或值不合法，都保持
+  0.3.0 的独立一行。窄屏回退用的也是同一行，因此两种布局不会同时出现。
+
+### 验证
+
+- DSH desktop 0.2.2-rc.5 运行时、OpenViking 0.5.5，完整的前后对照界面矩阵：
+  默认布局与 0.3.0 一致；actions 的 chip、浮层、窄屏回退与即时切换均正常渲染与
+  工作；`recallExplainPlacement` 在中英两种语言下都能通过 Configure 表单保存并
+  生效。自动化门槛（`pnpm test`：类型检查、打包契约、单测与两个冒烟脚本，其中
+  实时冒烟连真实 OpenViking 服务）在发布提交上全绿。
+
 ## 0.3.0 — 2026-11-09
 
 Explain. v0.3 turns the dashboard from "what is the memory state" into "why is

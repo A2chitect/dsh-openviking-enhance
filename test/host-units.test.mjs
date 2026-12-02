@@ -216,6 +216,25 @@ test('the three interface switches are volatile booleans that default to on', ()
   for (const field of switches) assert.equal(allOff[field].get(), false, `${field} resolves false`)
 })
 
+test('the memory-sources placement is a volatile enum defaulting to the 0.3.0 row', () => {
+  // Client-only like the switches: the host never reads it, but the schema is the
+  // write fence — `config-ops.ts` offers exactly these literals and this is the
+  // second copy that proves the two agree.
+  const defaults = Config({})
+  assert.equal(typeof defaults.recallExplainPlacement?.get, 'function', 'it arrives as a volatile reference')
+  assert.equal(defaults.recallExplainPlacement.get(), 'turnTail', 'the row layout is the default')
+
+  assert.equal(Config({ recallExplainPlacement: 'actions' }).recallExplainPlacement.get(), 'actions')
+  assert.equal(Config({ recallExplainPlacement: 'turnTail' }).recallExplainPlacement.get(), 'turnTail')
+  for (const invalid of ['chip', 'Actions', '', true, 1]) {
+    assert.throws(
+      () => Config({ recallExplainPlacement: invalid }),
+      /expected "turnTail" \| "actions"/,
+      `${JSON.stringify(invalid)} is not a placement`,
+    )
+  }
+})
+
 test('a config carrying the three switches still activates the plugin', async () => {
   // The failure mode this pins: a new Config field the host half cannot survive
   // takes the whole entry down ("1 entry did not activate"). The switches must be
@@ -223,6 +242,7 @@ test('a config carrying the three switches still activates the plugin', async ()
   for (const resolved of [
     Config({}),
     Config({ showSidebarEntry: false, showCommitStatus: false, showRecallPanel: false }),
+    Config({ recallExplainPlacement: 'actions' }),
   ]) {
     const routes = []
     const context = {

@@ -4,9 +4,6 @@ English | [中文](README.zh.md)
 
 **v0.3.0** · [Changelog](CHANGELOG.md)
 
-> The v0.3 Explain feature set below is under `Unreleased`; the version line and
-> package stay at 0.2.3 until `pnpm run release 0.3.0` promotes and tags it.
-
 Brings your local [OpenViking](https://docs.openviking.ai) memory server into the
 DeepSeek Harness (DSH) Web GUI: a Studio panel in the left sidebar, a commit
 status pill and diff browser under the message box, a per-turn explanation of
@@ -78,6 +75,22 @@ The card is explicit that it is a **replay**: DSH does not retain the memory
 plugin's injected block, so claiming to show the historical injection would be
 false. Servers without the context face fall back to the per-target search and
 say so.
+
+The entry keeps a row of its own by default. If you would rather have it share
+the reply's own copy / like / branch row — the suggestion in
+[issue #9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9) — set
+`recallExplainPlacement` to `actions` in the Configure form: the trigger becomes
+a labeled chip in that row — the mark, the localized *Memory sources* label, and
+the recalled count once the card has been opened — placed after the token-usage
+panel and before the timestamp. The same card opens as a floating layer at the
+in-conversation card's type size. It opens with the keyboard, closes on outside
+click, Escape or its close button, and a narrow window falls back to the
+dedicated row. Nothing is fetched until the card is opened in either layout.
+The `assistant-actions` seat it uses exists in DSH 0.2.0-rc.2, 0.2.1-rc.5 and
+0.2.2-rc.5; the floating layer draws through the shell's own seeded `react-dom`
+and was verified on 0.2.2-rc.5.
+
+![The Memory sources chip in the native action row](assets/v031-after-actions-turn-footer.png)
 
 ![The Memory health tab with the session log and Doctor](assets/v03-after-health.png)
 
@@ -173,13 +186,15 @@ The same settings can still be written by hand in your profile's patch file
 | `showRecallPanel` | `true` | Interface switch: the Memory recall tab in the right sidebar |
 | `showRecallExplain` | `true` | Interface switch: the per-turn Memory sources entry in the conversation |
 | `showHealthPanel` | `true` | Interface switch: the Memory health tab and the Plugins-page health summary |
+| `recallExplainPlacement` | `turnTail` | Memory sources placement: its own row (`turnTail`) or a chip in the native action row (`actions`), which falls back to the row on narrow windows |
 
-![The five interface switches in the plugin's Configure form](assets/v03-after-settings.png)
+![The five interface switches and the memory-sources placement in the plugin's Configure form](assets/v031-after-settings.png)
 
-The five **interface switches** control the five surfaces independently. They
-take effect as soon as you save — the GUI mounts or unmounts the surface without
-a reload or a restart. The **Configure** form itself is never hidden, so a
-surface switched off can always be switched back on there. Hiding the sidebar
+The five **interface switches** control the five surfaces independently, and the
+placement select next to them decides where the Memory sources entry is drawn.
+They take effect as soon as you save — the GUI mounts, unmounts or moves the
+surface without a reload or a restart. The **Configure** form itself is never
+hidden, so a surface switched off can always be switched back on there. Hiding the sidebar
 entry also unmounts the Studio page (it loads fresh when shown again), and hiding
 the recall tab closes an open recall page as soon as the conversation is back
 on screen — a page that is open in a background pane has to be closed by hand,
@@ -239,10 +254,12 @@ half only after an app restart.
   covers recent commits only. The archives themselves are permanent.
 - The plugin's internal routes answer loopback requests only, and only from the
   DSH window's own origin.
-- The v0.3 screenshots in `assets/` were captured against the stand-in server in
-  `scripts/screenshot-fixture.mjs` and a mock model, with a light theme at a
-  1440×900 viewport. The `v03-before-*` images are the released v0.2.3 build in
-  the same DSH 0.2.2 web profile; no real memory data or account is involved.
+- The v0.3 and v0.3.1 screenshots in `assets/` were captured against the stand-in
+  server in `scripts/screenshot-fixture.mjs` and a mock model, with a light theme
+  at a 1440×900 viewport, in the same sealed DSH 0.2.2-rc.5 runtime and by the
+  same procedure. The `v03-before-*` / `v031-before-*` images are the released
+  v0.2.3 / v0.3.0 builds; the `*-after-*` images are the build each release
+  shipped. No real memory data or account is involved.
 
 ## Development
 

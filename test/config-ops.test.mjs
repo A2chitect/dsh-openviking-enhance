@@ -8,6 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { configOps } from '../src/client/config-ops.ts'
+import { CONFIG_OP_FIELDS, PLACEMENT_KEY, PLACEMENT_OPTIONS } from '../src/client/config-fields.ts'
 
 const FIELDS = [
   { key: 'endpoint' },
@@ -63,7 +64,7 @@ test('nothing staged is an empty list, and unknown keys are ignored', () => {
   assert.deepEqual(configOps(FIELDS, { nonsense: 'x' }), { ok: true, ops: [] })
 })
 
-// The three interface switches are booleans the form stages as strings. They must
+// The interface switches are booleans the form stages as strings. They must
 // reach the host as real booleans: `Boolean('false')` is `true`, so a coercion
 // here would silently turn "hide this surface" into "show it".
 const BOOLEAN_FIELDS = [
@@ -137,6 +138,59 @@ test('one unusable boolean refuses the whole list, not just its own edit', () =>
   assert.equal(result.field, 'showCommitStatus')
 })
 
+// The placement is an enum: the select offers exactly the schema's literals, and
+// the staged value must reach the host unchanged. A stale draft or a caller typo
+// has to be refused — the host's schema rejects it, and a silent fallback would
+// move the entry without the user asking.
+const ENUM_FIELDS = [{ key: 'recallExplainPlacement', enum: ['turnTail', 'actions'] }]
+
+test('an enum field is submitted as its literal, unchanged', () => {
+  assert.deepEqual(configOps(ENUM_FIELDS, { recallExplainPlacement: 'actions' }), {
+    ok: true,
+    ops: [{ op: 'set', path: ['recallExplainPlacement'], value: 'actions' }],
+  })
+  assert.deepEqual(configOps(ENUM_FIELDS, { recallExplainPlacement: 'turnTail' }).ops[0], {
+    op: 'set',
+    path: ['recallExplainPlacement'],
+    value: 'turnTail',
+  })
+})
+
+test('clearing an enum field is an unset, restoring the schema default', () => {
+  // The Default control stages the empty string for every kind of field; for the
+  // placement that is `unset` (which resolves to turnTail), not a written value.
+  assert.deepEqual(configOps(ENUM_FIELDS, { recallExplainPlacement: '' }), {
+    ok: true,
+    ops: [{ op: 'unset', path: ['recallExplainPlacement'] }],
+  })
+})
+
+test('an enum field with a value it does not offer is refused, and names the field', () => {
+  for (const staged of ['sidebar', 'Actions', 'turn-tail', ' turnTail', 'true']) {
+    const result = configOps(ENUM_FIELDS, { recallExplainPlacement: staged })
+    assert.equal(result.ok, false, `${JSON.stringify(staged)} must be refused`)
+    assert.equal(result.field, 'recallExplainPlacement')
+    assert.equal('ops' in result, false, 'nothing is submitted when a field is refused')
+  }
+})
+
+test('the enum branch claims only its own field, even beside boolean and numeric ones', () => {
+  const fields = [...FIELDS, ...BOOLEAN_FIELDS, ...ENUM_FIELDS]
+  const result = configOps(fields, {
+    endpoint: 'http://127.0.0.1:1933',
+    cacheTtlMs: '3000',
+    showSidebarEntry: 'true',
+    recallExplainPlacement: 'actions',
+  })
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.ops, [
+    { op: 'set', path: ['endpoint'], value: 'http://127.0.0.1:1933' },
+    { op: 'set', path: ['cacheTtlMs'], value: 3000 },
+    { op: 'set', path: ['showSidebarEntry'], value: true },
+    { op: 'set', path: ['recallExplainPlacement'], value: 'actions' },
+  ])
+})
+
 test('a boolean field is not parsed as a number, and vice versa', () => {
   // The two kinds share the staged-string surface; each branch must claim only
   // its own fields. A boolean field is not numeric, so 'true' is not Number()d.
@@ -144,4 +198,43 @@ test('a boolean field is not parsed as a number, and vice versa', () => {
   // A numeric field still parses even though the form's other fields are booleans.
   const numeric = configOps([{ key: 'ttl', numeric: true }, ...BOOLEAN_FIELDS], { ttl: '2500' })
   assert.deepEqual(numeric.ops, [{ op: 'set', path: ['ttl'], value: 2500 }])
+})
+
+// The real form's table, not a hand-written copy.
+//
+// A control the form renders but this table does not describe is staged and then
+// silently dropped on save. The placement is exactly the kind of control that
+// could drift from the table (it was added as a third control kind), so the test
+// drives the table the component actually renders through `configOps`.
+test('the Configure form\'s own field table maps every control it offers', () => {
+  // Text, numbers, booleans and the enum together — the shape a save sends.
+  const result = configOps(CONFIG_OP_FIELDS, {
+    endpoint: 'http://127.0.0.1:1933',
+    cacheTtlMs: '2500',
+    showCommitStatus: 'false',
+    [PLACEMENT_KEY]: 'actions',
+  })
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.ops, [
+    { op: 'set', path: ['endpoint'], value: 'http://127.0.0.1:1933' },
+    { op: 'set', path: ['cacheTtlMs'], value: 2500 },
+    { op: 'set', path: ['showCommitStatus'], value: false },
+    { op: 'set', path: ['recallExplainPlacement'], value: 'actions' },
+  ])
+
+  // The placement select offers exactly what the table validates.
+  assert.deepEqual(
+    PLACEMENT_OPTIONS.map((option) => option.value).sort(),
+    ['actions', 'turnTail'],
+  )
+  assert.deepEqual(configOps(CONFIG_OP_FIELDS, { [PLACEMENT_KEY]: 'actions' }).ops, [
+    { op: 'set', path: ['recallExplainPlacement'], value: 'actions' },
+  ])
+  assert.deepEqual(configOps(CONFIG_OP_FIELDS, { [PLACEMENT_KEY]: 'turnTail' }).ops, [
+    { op: 'set', path: ['recallExplainPlacement'], value: 'turnTail' },
+  ])
+  // A stale draft outside the select cannot be written through the real table.
+  const refused = configOps(CONFIG_OP_FIELDS, { [PLACEMENT_KEY]: 'chip' })
+  assert.equal(refused.ok, false)
+  assert.equal(refused.field, PLACEMENT_KEY)
 })

@@ -10,6 +10,12 @@
 #   - conversation.composer.dock        → the per-session commit status pill
 #   - sidebar.right.pane.tab            → the recall and Memory health tabs
 #   - conversation.chat.turnTail        → the per-turn memory-sources explanation
+#                                          (default placement, and the narrow-window
+#                                          fallback)
+#   - conversation.chat.assistant-actions
+#                                       → the optional action-row chip for that
+#                                          same entry (`recallExplainPlacement:
+#                                          actions`)
 #   - plugins.row.config                → this plugin's settings form
 #   - plugins.detail.section            → the compact health summary
 #

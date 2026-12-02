@@ -15,5 +15,18 @@
   "assets/v03-before-commit.png",
   "assets/v03-before-conversation.png",
   "assets/v03-before-settings.png",
-  "assets/v03-before-tabs.png"
+  "assets/v03-before-tabs.png",
+  "assets/v031-before-conversation.png",
+  "assets/v031-after-turnTail.png",
+  "assets/v031-before-turn-footer.png",
+  "assets/v031-after-turnTail-turn-footer.png",
+  "assets/v031-before-card.png",
+  "assets/v031-after-turnTail-card.png",
+  "assets/v031-after-actions.png",
+  "assets/v031-after-actions-turn-footer.png",
+  "assets/v031-after-actions-popover.png",
+  "assets/v031-after-actions-popover-above.png",
+  "assets/v031-after-settings.png",
+  "assets/v031-after-narrow-fallback.png",
+  "assets/v031-after-settings-zh.png"
 ]

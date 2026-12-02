@@ -22,89 +22,32 @@
  *  - clearing a field is an `unset`, which restores inheritance rather than
  *    writing an empty string.
  *
- * The form has two halves: the connection values the host half reads, and three
+ * The form has two halves: the connection values the host half reads, and the
  * **interface switches** (`showSidebarEntry` / `showCommitStatus` /
- * `showRecallPanel`). The switches are client-only preferences — the host serves
- * them so this form can persist them, and the browser half applies them live
- * through `ctx.configForms`, so saving one immediately mounts or unmounts the
- * surface without a reload.
+ * `showRecallPanel` / `showRecallExplain` / `showHealthPanel`) plus one
+ * **placement choice** (`recallExplainPlacement`: the 0.3.0 row or a chip in the
+ * native action row). Both are client-only preferences — the host serves them so
+ * this form can persist them, and the browser half applies them live through
+ * `ctx.configForms`, so saving immediately mounts, unmounts or moves the surface
+ * without a reload.
  */
 import { useCallback, useState } from 'react'
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { configOps, type ConfigOpField } from './config-ops.ts'
+import { configOps } from './config-ops.ts'
+import type { RecallExplainPlacement } from './feature-toggles.ts'
+import {
+  CONFIG_OP_FIELDS,
+  FEATURE_TOGGLES,
+  FIELDS,
+  LABELLED_FIELDS,
+  PLACEMENT_KEY,
+  PLACEMENT_OPTIONS,
+  PLACEMENT_SPEC,
+  type FieldSpec,
+  type ToggleSpec,
+} from './config-fields.ts'
 import { probeEndpoint } from './host-api.ts'
 import { t } from './locale.ts'
-
-interface FieldSpec {
-  readonly key: string
-  readonly label: string
-  readonly hint: string
-  readonly placeholder?: string
-  readonly secret?: boolean
-  readonly numeric?: boolean
-}
-
-/** The Config fields in the order a person should meet them. */
-const FIELDS: readonly FieldSpec[] = [
-  {
-    key: 'endpoint',
-    label: 'config.endpoint',
-    hint: 'config.endpointHint',
-    placeholder: 'http://127.0.0.1:1933',
-  },
-  { key: 'apiKey', label: 'config.apiKey', hint: 'config.apiKeyHint', secret: true },
-  { key: 'account', label: 'config.account', hint: 'config.accountHint' },
-  { key: 'user', label: 'config.user', hint: 'config.userHint' },
-  { key: 'studioPath', label: 'config.studioPath', hint: 'config.studioPathHint', placeholder: '/studio/' },
-  { key: 'cacheTtlMs', label: 'config.cacheTtl', hint: 'config.cacheTtlHint', numeric: true, placeholder: '2500' },
-  { key: 'recallCacheTtlMs', label: 'config.recallCacheTtl', hint: 'config.recallCacheTtlHint', numeric: true, placeholder: '15000' },
-]
-
-/**
- * The interface switches, in the order they appear inside the left sidebar, the
- * composer and the right sidebar. Their Config keys match
- * `feature-toggles.ts`'s `FEATURE_CONFIG_FIELDS`, and their values are staged as
- * the strings `'true'`/`'false'` (see `config-ops.ts`).
- */
-interface ToggleSpec {
-  readonly key: string
-  readonly label: string
-  readonly hint: string
-}
-
-const FEATURE_TOGGLES: readonly ToggleSpec[] = [
-  {
-    key: 'showSidebarEntry',
-    label: 'config.showSidebarEntry',
-    hint: 'config.showSidebarEntryHint',
-  },
-  {
-    key: 'showCommitStatus',
-    label: 'config.showCommitStatus',
-    hint: 'config.showCommitStatusHint',
-  },
-  {
-    key: 'showRecallPanel',
-    label: 'config.showRecallPanel',
-    hint: 'config.showRecallPanelHint',
-  },
-  {
-    key: 'showRecallExplain',
-    label: 'config.showRecallExplain',
-    hint: 'config.showRecallExplainHint',
-  },
-  {
-    key: 'showHealthPanel',
-    label: 'config.showHealthPanel',
-    hint: 'config.showHealthPanelHint',
-  },
-]
-
-/** Every field `configOps` has to understand, text and switches alike. */
-const CONFIG_OP_FIELDS: readonly ConfigOpField[] = [
-  ...FIELDS.map((field) => ({ key: field.key, numeric: field.numeric === true })),
-  ...FEATURE_TOGGLES.map((toggle) => ({ key: toggle.key, boolean: true })),
-]
 
 const SECRET_PLACEHOLDER = '••••••••'
 
@@ -164,6 +107,18 @@ function ConfigForm({ form }: { form: PluginConfigViewProps['form'] }) {
     [draft, resolved],
   )
 
+  /**
+   * The placement select's current value: the staged choice, else the resolved
+   * one, else the schema default. An empty staged value is the form's "default"
+   * (an `unset`), so it also shows the resolved state.
+   */
+  const placementValue = useCallback((): RecallExplainPlacement => {
+    const staged = draft[PLACEMENT_KEY]
+    if (staged === 'turnTail' || staged === 'actions') return staged
+    const current = resolved[PLACEMENT_KEY]
+    return current === 'actions' ? 'actions' : 'turnTail'
+  }, [draft, resolved])
+
   const stage = (key: string, value: string) => {
     setDraft((current) => ({ ...current, [key]: value }))
     setNote(null)
@@ -180,10 +135,14 @@ function ConfigForm({ form }: { form: PluginConfigViewProps['form'] }) {
     // only words the refusal.
     const result = configOps(CONFIG_OP_FIELDS, draft)
     if (!result.ok) {
-      const field = [...FIELDS, ...FEATURE_TOGGLES].find((candidate) => candidate.key === result.field)
+      const field = LABELLED_FIELDS.find((candidate) => candidate.key === result.field)
+      const numeric = FIELDS.some((candidate) => candidate.key === result.field && candidate.numeric === true)
+      const label = field === undefined ? result.field : t(field.label)
       setNote({
         tone: 'bad',
-        text: t('config.needNumber', { label: field === undefined ? result.field : t(field.label) }),
+        // The message names the field and the reason: a numeric parse, or a
+        // value no control other than a stale draft can produce.
+        text: numeric ? t('config.needNumber', { label }) : t('config.invalidValue', { label }),
       })
       return
     }
@@ -271,9 +230,10 @@ function ConfigForm({ form }: { form: PluginConfigViewProps['form'] }) {
       ))}
 
       {/*
-        The interface switches are a separate group on purpose: they are saved in
-        the same atomic write, but they take effect immediately (the browser half
-        observes the settings form), unlike the connection values above.
+        The interface switches and the placement are a separate group on purpose:
+        they are saved in the same atomic write, but they take effect
+        immediately (the browser half observes the settings form), unlike the
+        connection values above.
       */}
       <div className="ove-config-group">
         <span className="ove-config-group-title">{t('config.features')}</span>
@@ -307,6 +267,44 @@ function ConfigForm({ form }: { form: PluginConfigViewProps['form'] }) {
             </span>
           </label>
         ))}
+
+        {/*
+          The placement is a choice between two first-class layouts, so it is a
+          select rather than a switch: the default is the 0.3.0 row, and moving
+          the entry is an explicit option, not a side effect of hiding a toggle.
+        */}
+        <label className="ove-config-select-row">
+          <span className="ove-config-toggle-text">
+            <span className="ove-config-label">
+              {t(PLACEMENT_SPEC.label)}
+              {PLACEMENT_KEY in overrides && <span className="ove-config-badge">{t('config.overridden')}</span>}
+            </span>
+            <span className="ove-config-hint">{t(PLACEMENT_SPEC.hint)}</span>
+          </span>
+          <span className="ove-config-toggle-control">
+            <select
+              className="ove-config-select"
+              value={placementValue()}
+              disabled={!writable || busy}
+              onChange={(event) => stage(PLACEMENT_KEY, event.target.value)}
+            >
+              {PLACEMENT_OPTIONS.map((option) => (
+                <option value={option.value} key={option.value}>
+                  {t(option.label)}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="ove-config-button ove-config-button-sm"
+              title={t('config.defaultHint')}
+              onClick={() => clear(PLACEMENT_KEY)}
+              disabled={!writable || busy}
+            >
+              {t('config.default')}
+            </button>
+          </span>
+        </label>
       </div>
 
       {probe !== null && <p className="ove-config-note">{probe}</p>}

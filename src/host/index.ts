@@ -67,12 +67,12 @@ export const Config = z.object({
   /**
    * Interface switch: the Studio entry in the left sidebar.
    *
-   * The three `show*` fields are *client-only* preferences: they exist here so the
-   * Plugins page's configuration form can render and persist them (the settings
-   * service projects `.volatile()` fields only), and the host half never reads
-   * them. The browser half watches them through `ctx.configForms` and mounts or
-   * unmounts each surface live, so flipping one takes effect on the next save
-   * without a reload.
+   * The five `show*` fields and `recallExplainPlacement` are *client-only*
+   * preferences: they exist here so the Plugins page's configuration form can
+   * render and persist them (the settings service projects `.volatile()` fields
+   * only), and the host half never reads them. The browser half watches them
+   * through `ctx.configForms` and mounts, unmounts or moves each surface live, so
+   * changing one takes effect on the next save without a reload.
    */
   showSidebarEntry: z.boolean().default(true).volatile(),
   /** Interface switch: the per-session commit status pill under the composer. */
@@ -83,6 +83,23 @@ export const Config = z.object({
   showRecallExplain: z.boolean().default(true).volatile(),
   /** Interface switch: the Memory health tab and the Plugins-page health summary. */
   showHealthPanel: z.boolean().default(true).volatile(),
+  /**
+   * Where the per-turn "memory sources" entry is drawn.
+   *
+   * `turnTail` — the 0.3.0 behaviour — gives it a row of its own under the
+   * completed turn. `actions` moves it into the native action row as a labeled
+   * chip — after the token usage, before the timestamp — that opens the same
+   * card as a floating layer; on a narrow window it falls back to the row,
+   * because that row is the only place with room for the full trigger.
+   *
+   * Like the `show*` switches this is a client-only preference: it exists here
+   * so the Configure form can render and persist it, the host half never reads
+   * it, and the browser half applies a saved change live through `configForms`.
+   */
+  recallExplainPlacement: z
+    .union([z.const('turnTail'), z.const('actions')])
+    .default('turnTail')
+    .volatile(),
 })
 
 /**
@@ -114,6 +131,8 @@ export interface EnhanceConfigInput {
   showRecallPanel?: ConfigField<boolean>
   showRecallExplain?: ConfigField<boolean>
   showHealthPanel?: ConfigField<boolean>
+  /** Client-only preference: `'turnTail'` (default) or `'actions'`. */
+  recallExplainPlacement?: ConfigField<'turnTail' | 'actions'>
 }
 
 /** The value behind a field, whether it is a reference or the value itself. */
