@@ -625,36 +625,40 @@ check(
   'the floating panel restates the in-conversation card base type size (12px/18px)',
 )
 // The chip order in the native row is a scoped CSS adaptation to the shell flex
-// row: the chip goes after the native action items (order 0), the end group is
-// flattened, and the timestamp is ordered last. Pinning the exact declarations
-// means a stylesheet rewrite cannot silently drop the requested position.
+// row: the assistant-actions entry renders under a slot outlet whose wrapper is
+// display:contents, so every selector has to step through the outlet's data-slot
+// wrapper (the chip's parent in the DOM) to reach the chip. Getting that level
+// wrong is exactly the bug this block exists to catch: the row still looks
+// right, but the order rules silently match nothing. Pinning the exact
+// declarations means a later rewrite cannot drop the requested position again.
+const SLOT_OUTLET = '[data-slot="conversation.chat.assistant-actions"]'
 check(
-  injectedCss?.includes('[data-clock="end"] > .ove-explain-chip-wrap { order: 1; }'),
-  'the chip is ordered after the native action items',
+  injectedCss?.includes(
+    `[data-clock="end"] > ${SLOT_OUTLET} > .ove-explain-chip-wrap { order: 1; }`,
+  ),
+  'the chip is ordered after the native action items, through the slot-outlet wrapper',
+)
+check(
+  !injectedCss?.includes('[data-clock="end"] > .ove-explain-chip-wrap {'),
+  'the order rule does not skip the slot-outlet wrapper (the chip is not a direct row child)',
 )
 check(
   injectedCss?.includes(
-    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child { display: contents; }',
+    `[data-clock="end"]:has(> ${SLOT_OUTLET} > .ove-explain-chip-wrap) > span:last-child { display: contents; }`,
   ),
   'the row end group (token usage + timestamp) is flattened so the chip can sit between them',
 )
 check(
   injectedCss?.includes(
-    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { order: 2; }',
+    `[data-clock="end"]:has(> ${SLOT_OUTLET} > .ove-explain-chip-wrap) > span:last-child > :last-child { order: 2; color: var(--dsw-alias-label-tertiary); }`,
   ),
-  'the timestamp is ordered after the chip',
+  'the timestamp is ordered after the chip and keeps its native tertiary colour',
 )
 check(
   injectedCss?.includes(
-    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :first-child { margin-left: 8px; }',
+    `[data-clock="end"]:has(> ${SLOT_OUTLET} > .ove-explain-chip-wrap) > span:last-child > :first-child { margin-left: 8px; }`,
   ),
   'the flattened end group keeps the native margin before the token usage',
-)
-check(
-  injectedCss?.includes(
-    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { color: var(--dsw-alias-label-tertiary); }',
-  ),
-  'the flattened timestamp keeps the native tertiary colour it inherited from the end group',
 )
 // The chip wrapper must not shrink inside the native row; a squeezed chip is how
 // a labeled control would wrap or overlap at mid-width windows.
@@ -663,6 +667,11 @@ check(
     '.ove-explain-chip-wrap { display: inline-flex; align-items: center; min-width: 0; flex: none; }',
   ),
   'the chip wrapper never shrinks inside the native row',
+)
+check(injectedCss?.includes('.ove-health'), 'installs the memory health stylesheet')
+check(
+  injectedCss?.includes('.ove-diff-line-add') && injectedCss?.includes('.ove-diff-line-remove'),
+  'installs the diff line styles',
 )
 
 // ---------------------------------------------------------------------------

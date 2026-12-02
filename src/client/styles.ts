@@ -578,33 +578,38 @@ button.ove-pill-errored:hover, button.ove-pill-errored[aria-expanded="true"] {
  * Where the chip sits inside the native assistant action row.
  *
  * The row is a flex container tagged data-clock="end"; its direct children are
- * copy, the slot's extraActions (our .ove-explain-chip-wrap), branch, and a
- * final endInfo span holding [token usage, clock] with its own
- * display:inline-flex; gap:8px; margin-left:8px. The maintainer wants the
- * memory-sources entry after the token usage and before the timestamp, so this
- * is a scoped CSS adaptation to that row, not a slot or ownership change:
- * flattening endInfo with display:contents makes its children flex items of the
- * row, the native items keep the default order 0, the chip takes order 1 and the
- * clock order 2 — copy/feedback/branch/usage -> Memory sources -> timestamp.
- * If the shell changes the row's structure (or our chip is rendered somewhere
- * else), the scoped selectors simply stop matching and the chip stays at its
- * normal slot position: it is never hidden, and nothing in the DOM is moved or
- * re-owned. The endInfo margin-left is lost by display:contents, so the rule
- * after the reorder restores it on the first flattened child (the usage
- * control) to keep the native pacing.
+ * copy, a slot-outlet wrapper, branch, and a final endInfo span holding [token
+ * usage, clock] with its own display:inline-flex; gap:8px; margin-left:8px. The
+ * wrapper is the renderer's outlet for our slot
+ * (div[data-slot="conversation.chat.assistant-actions"], display:contents): it
+ * is not a box, so the feedback buttons and our .ove-explain-chip-wrap look like
+ * row children but are DOM children of the outlet. That extra selector level is
+ * required: matching only [data-clock="end"] > .ove-explain-chip-wrap silently
+ * matches nothing, and the chip then keeps the slot's default position (between
+ * the feedback controls and branch).
+ *
+ * The maintainer wants the memory-sources entry after the token usage and before
+ * the timestamp, so this is a scoped CSS adaptation to that row, not a slot or
+ * ownership change: flattening endInfo with display:contents makes its children
+ * flex items of the row, the native items keep the default order 0, the chip
+ * takes order 1 and the clock order 2 — copy/feedback/branch/usage -> Memory
+ * sources -> timestamp. This is best-effort on the shell's row: if the row's
+ * structure changes, the slot outlet's address changes, or :has() is
+ * unavailable, the grouping rules stop matching while the wrapper-aware order
+ * rule can still move the chip — it stays visible in a native position and is
+ * never hidden or clipped, but the exact requested order is then the shell's
+ * call. Nothing in the DOM is moved or re-owned. display:contents also loses the
+ * endInfo span's margin-left and the text colour the timestamp inherits from
+ * it, so the last-child rule restores the colour and the first-child rule the
+ * native pacing.
  */
-[data-clock="end"] > .ove-explain-chip-wrap { order: 1; }
-[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child { display: contents; }
-[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { order: 2; }
+[data-clock="end"] > [data-slot="conversation.chat.assistant-actions"] > .ove-explain-chip-wrap { order: 1; }
+[data-clock="end"]:has(> [data-slot="conversation.chat.assistant-actions"] > .ove-explain-chip-wrap) > span:last-child { display: contents; }
+[data-clock="end"]:has(> [data-slot="conversation.chat.assistant-actions"] > .ove-explain-chip-wrap) > span:last-child > :last-child { order: 2; color: var(--dsw-alias-label-tertiary); }
 /* display:contents drops the endInfo span's own margin-left; keep that extra
    gap before the usage control (its first child) so the flattened row still
    paces itself like the framework's own grouping. */
-[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :first-child { margin-left: 8px; }
-/* Flattening also drops the endInfo span's text colour, which the timestamp
-   (timeEnd) inherits in the native row; without this it would pick up the row's
-   brighter colour after the reorder. Restore the native tertiary tone on the
-   clock, which is always the last child of the group for a finalized turn. */
-[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { color: var(--dsw-alias-label-tertiary); }
+[data-clock="end"]:has(> [data-slot="conversation.chat.assistant-actions"] > .ove-explain-chip-wrap) > span:last-child > :first-child { margin-left: 8px; }
 
 /* The floating layer. popoverBox supplies left/top/width/max-height inline;
    the card inside keeps the inline card's own content metrics and scrolls.
