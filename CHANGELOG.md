@@ -9,8 +9,6 @@ promotes to a dated section — see [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
-## 0.3.1 — 2026-12-01
-
 Placement. The per-turn memory-sources entry can now share the native action
 row for dense conversations, as suggested by a user in
 [#9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9). The 0.3.0

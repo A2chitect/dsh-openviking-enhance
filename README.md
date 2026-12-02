@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-**v0.3.1** · [Changelog](CHANGELOG.md)
+**v0.3.0** · [Changelog](CHANGELOG.md)
 
 Brings your local [OpenViking](https://docs.openviking.ai) memory server into the
 DeepSeek Harness (DSH) Web GUI: a Studio panel in the left sidebar, a commit
