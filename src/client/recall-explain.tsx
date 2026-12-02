@@ -8,7 +8,7 @@
  *    turn; the trigger owns a row and the card opens under it.
  *  - **actions** — mounted into `conversation.chat.assistant-actions`, a list
  *    slot rendered inside the native copy/like/branch action row for one
- *    finalized assistant message; the trigger is a compact chip there and the
+ *    finalized assistant message; the trigger is a labeled chip there and the
  *    core card opens as a floating layer (a portal to `document.body`, positioned
  *    against the chip, because the transcript's scroll container would clip it).
  *    On a narrow window the chip has no room to be useful, so the same window
@@ -598,7 +598,7 @@ function viewportSize(): { width: number; height: number } {
 }
 
 /**
- * The compact chip in the native action row, and its floating card.
+ * The labeled chip in the native action row, and its floating card.
  *
  * The chip is one more control in a row that already owns hover-reveal and 28px
  * metrics, so it imitates that rhythm with its own class names (the framework's
@@ -730,9 +730,11 @@ export function RecallExplainAction(props: RecallExplainActionProps) {
   if (turn === undefined || prompt.length === 0) return null
 
   const count = explain.explanation?.entries.length ?? null
-  // The count is part of the accessible name once it exists: the visible chip is
-  // just the mark plus the number, so "Memory sources, 3 recalled" is what a
-  // screen reader should hear for it.
+  // The chip shows the mark, the localized label and — once a card has been
+  // opened and an answer exists — the recalled count. The count only appears
+  // after that first open because the fetch is lazy; the accessible name and
+  // tooltip carry it too once it exists, so a screen reader hears
+  // "Memory sources, 3 recalled" rather than just the visible text.
   const label = count === null ? t('explain.label') : t('explain.chipLabel', { count })
   const layerStyle: CSSProperties = box === null ? {} : popoverStyle(box)
 
@@ -745,10 +747,11 @@ export function RecallExplainAction(props: RecallExplainActionProps) {
         aria-expanded={explain.open}
         aria-haspopup="dialog"
         aria-label={label}
-        title={t('explain.label')}
+        title={label}
         onClick={() => (explain.open ? close() : open())}
       >
         <OpenVikingIcon size={15} strokeWidth={1} />
+        <span className="ove-explain-chip-label">{t('explain.label')}</span>
         {count !== null && (
           <span className="ove-explain-chip-count" aria-hidden="true">
             {count}

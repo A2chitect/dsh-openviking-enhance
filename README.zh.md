@@ -61,10 +61,11 @@ OpenViking 拉进上下文的记忆——检索用的那句话（默认是本会
 
 入口默认独占一行。如果希望它和回复自己的复制 / 点赞 / 分叉按钮同排（这是
 [issue #9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9) 里的建议），
-在 Configure 表单里把 `recallExplainPlacement` 选为 `actions`：入口会变成紧挨这些按钮的
-紧凑 chip（图标，首次打开卡片后才带上命中条数），同一张卡片改为浮层展示——键盘可打开，
-点击外部、按 Esc 或卡片上的关闭按钮都会收起，窄屏则回落到独占一行。两种布局都只有在
-打开卡片后才会发起请求。它使用的 `assistant-actions` 槽位在 DSH 0.2.0-rc.2、0.2.1-rc.5
+在 Configure 表单里把 `recallExplainPlacement` 选为 `actions`：入口会变成该行里的带文字
+chip（图标 + 「记忆来源」文字，首次打开卡片后才带上命中条数），排在 token 用量之后、
+时间戳之前；同一张卡片改为浮层展示，字号与对话内的卡片一致——键盘可打开，点击外部、
+按 Esc 或卡片上的关闭按钮都会收起，窄屏则回落到独占一行。两种布局都只有在打开卡片后
+才会发起请求。它使用的 `assistant-actions` 槽位在 DSH 0.2.0-rc.2、0.2.1-rc.5
 与 0.2.2-rc.5 中都存在；浮层通过 shell 自带的 `react-dom` 渲染，已在 0.2.2-rc.5 上验证。
 
 ![与操作按钮同排的「记忆来源」chip](assets/v031-after-actions-turn-footer.png)

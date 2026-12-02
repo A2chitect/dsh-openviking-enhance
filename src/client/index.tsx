@@ -391,7 +391,7 @@ export function apply(context: ClientContext): void {
    *
    * `turnTail` (the default) is additive: it appends a row under a completed
    * turn and never replaces the user or assistant renderers. `actions` moves the
-   * trigger into the native copy/like/branch action row as a compact chip and
+   * trigger into the native action row as a labeled chip and
    * keeps the row registered as the narrow-window fallback — the two share one
    * media query, so exactly one of them renders at a time.
    *

@@ -113,7 +113,7 @@ export function sameFeatureFlags(left: FeatureFlags, right: FeatureFlags): boole
  * Where the per-turn "memory sources" entry is drawn.
  *
  *  - `turnTail` — the entry owns a row under the completed turn (0.3.0);
- *  - `actions`  — a compact chip inside the native copy/like/branch action row,
+ *  - `actions`  — a labeled chip inside the native action row,
  *    opening the same card as a floating layer. A narrow window falls back to
  *    `turnTail`, so this is never a way to lose the entry entirely.
  */

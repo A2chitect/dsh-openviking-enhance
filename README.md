@@ -80,13 +80,15 @@ The entry keeps a row of its own by default. If you would rather have it share
 the reply's own copy / like / branch row — the suggestion in
 [issue #9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9) — set
 `recallExplainPlacement` to `actions` in the Configure form: the trigger becomes
-a compact chip next to those actions (its mark, plus the recalled count once the
-card has been opened), and the same card opens as a floating layer. It opens with
-the keyboard, closes on outside click, Escape or its close button, and a narrow
-window falls back to the dedicated row. Nothing is fetched until the card is
-opened in either layout. The `assistant-actions` seat it uses exists in DSH
-0.2.0-rc.2, 0.2.1-rc.5 and 0.2.2-rc.5; the floating layer draws through the
-shell's own seeded `react-dom` and was verified on 0.2.2-rc.5.
+a labeled chip in that row — the mark, the localized *Memory sources* label, and
+the recalled count once the card has been opened — placed after the token-usage
+panel and before the timestamp. The same card opens as a floating layer at the
+in-conversation card's type size. It opens with the keyboard, closes on outside
+click, Escape or its close button, and a narrow window falls back to the
+dedicated row. Nothing is fetched until the card is opened in either layout.
+The `assistant-actions` seat it uses exists in DSH 0.2.0-rc.2, 0.2.1-rc.5 and
+0.2.2-rc.5; the floating layer draws through the shell's own seeded `react-dom`
+and was verified on 0.2.2-rc.5.
 
 ![The Memory sources chip in the native action row](assets/v031-after-actions-turn-footer.png)
 

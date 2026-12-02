@@ -87,10 +87,10 @@ export const Config = z.object({
    * Where the per-turn "memory sources" entry is drawn.
    *
    * `turnTail` — the 0.3.0 behaviour — gives it a row of its own under the
-   * completed turn. `actions` moves it into the native copy/like/branch action
-   * row as a compact chip that opens the same card as a floating layer; on a
-   * narrow window it falls back to the row, because that row is the only place
-   * with room for the full trigger.
+   * completed turn. `actions` moves it into the native action row as a labeled
+   * chip — after the token usage, before the timestamp — that opens the same
+   * card as a floating layer; on a narrow window it falls back to the row,
+   * because that row is the only place with room for the full trigger.
    *
    * Like the `show*` switches this is a client-only preference: it exists here
    * so the Configure form can render and persist it, the host half never reads

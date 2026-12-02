@@ -549,7 +549,7 @@ button.ove-pill-errored:hover, button.ove-pill-errored[aria-expanded="true"] {
 /* The chip is one more control in the framework's copy/like/branch row: it
    imitates that row's 28px control rhythm (the framework's own classes are
    hashed module names, so they are not reused as selectors). */
-.ove-explain-chip-wrap { display: inline-flex; align-items: center; min-width: 0; }
+.ove-explain-chip-wrap { display: inline-flex; align-items: center; min-width: 0; flex: none; }
 .ove-explain-chip {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   height: calc(28px + var(--dsh-content-font-delta, 0px));
@@ -571,13 +571,51 @@ button.ove-pill-errored:hover, button.ove-pill-errored[aria-expanded="true"] {
 .ove-explain-chip:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 1px;
 }
+.ove-explain-chip-label { white-space: nowrap; }
 .ove-explain-chip-count { line-height: 1; }
 
+/*
+ * Where the chip sits inside the native assistant action row.
+ *
+ * The row is a flex container tagged data-clock="end"; its direct children are
+ * copy, the slot's extraActions (our .ove-explain-chip-wrap), branch, and a
+ * final endInfo span holding [token usage, clock] with its own
+ * display:inline-flex; gap:8px; margin-left:8px. The maintainer wants the
+ * memory-sources entry after the token usage and before the timestamp, so this
+ * is a scoped CSS adaptation to that row, not a slot or ownership change:
+ * flattening endInfo with display:contents makes its children flex items of the
+ * row, the native items keep the default order 0, the chip takes order 1 and the
+ * clock order 2 — copy/feedback/branch/usage -> Memory sources -> timestamp.
+ * If the shell changes the row's structure (or our chip is rendered somewhere
+ * else), the scoped selectors simply stop matching and the chip stays at its
+ * normal slot position: it is never hidden, and nothing in the DOM is moved or
+ * re-owned. The endInfo margin-left is lost by display:contents, so the rule
+ * after the reorder restores it on the first flattened child (the usage
+ * control) to keep the native pacing.
+ */
+[data-clock="end"] > .ove-explain-chip-wrap { order: 1; }
+[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child { display: contents; }
+[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { order: 2; }
+/* display:contents drops the endInfo span's own margin-left; keep that extra
+   gap before the usage control (its first child) so the flattened row still
+   paces itself like the framework's own grouping. */
+[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :first-child { margin-left: 8px; }
+/* Flattening also drops the endInfo span's text colour, which the timestamp
+   (timeEnd) inherits in the native row; without this it would pick up the row's
+   brighter colour after the reorder. Restore the native tertiary tone on the
+   clock, which is always the last child of the group for a finalized turn. */
+[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { color: var(--dsw-alias-label-tertiary); }
+
 /* The floating layer. popoverBox supplies left/top/width/max-height inline;
-   the card inside keeps the inline card's own content metrics and scrolls. */
+   the card inside keeps the inline card's own content metrics and scrolls.
+   The portal lives under document.body, outside the inline card's .ove-explain
+   ancestor, so it must carry that base typography itself — otherwise the whole
+   panel inherits the page's larger body size while the in-conversation card
+   renders at 12px/18px. Explicit child sizes stay as they are. */
 .ove-explain-popover {
   position: fixed; z-index: 1100; box-sizing: border-box;
   display: flex; flex-direction: column; overflow: hidden;
+  font-size: 12px; line-height: 18px;
 }
 .ove-explain-popover > .ove-explain-card {
   box-sizing: border-box; width: 100%; max-width: none; max-height: none; margin-top: 0;

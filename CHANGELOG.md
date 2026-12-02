@@ -20,14 +20,16 @@ layout remains the default.
 
 - **A `recallExplainPlacement` option for the per-turn Memory sources entry.**
   `turnTail` (the default) keeps the 0.3.0 row under each completed reply;
-  `actions` makes the trigger a compact chip in the native copy/like/branch
-  action row — its mark, plus the recalled count once the card has been opened —
-  and opens the same replay card as a floating layer
-  (a portal to the page; outside click, Escape and the card's close button all
-  close it, and focus returns to the chip). On a narrow window the chip gives way
-  to the row, so the entry is never lost. Nothing is fetched before the card is
-  opened in either layout, and saving the option moves the entry without a
-  reload. It is edited as a select in the Configure form's Interface group.
+  `actions` makes the trigger a labeled chip in the native action row — its
+  mark, the localized "Memory sources" label, plus the recalled count once the
+  card has been opened — placed after the token-usage panel and before the
+  timestamp. The same replay card opens as a floating layer at the
+  in-conversation card's type size (a portal to the page; outside click, Escape
+  and the card's close button all close it, and focus returns to the chip). On a
+  narrow window the chip gives way to the row, so the entry is never lost.
+  Nothing is fetched before the card is opened in either layout, and saving the
+  option moves the entry without a reload. It is edited as a select in the
+  Configure form's Interface group.
 - The Configure form now has a select control and `config-ops.ts` validates an
   enum field, so a staged value that is not one of the option's literals is
   refused before any write.
@@ -51,10 +53,10 @@ layout remains the default.
 ### 新增
 
 - **「记忆来源」入口新增 `recallExplainPlacement` 位置选项。** 默认 `turnTail`
-  保持 0.3.0 的独立一行；选 `actions` 后入口变成紧凑 chip（图标，首次打开卡片后
-  再带上命中条数），与复制 / 点赞 / 分叉同排，点开用浮层显示同一张重放卡片（浮层
-  挂在页面上，点击外部、按 Esc 或卡片上的关闭按钮都会收起，焦点回到 chip）。窄屏时
-  chip 回落到独立一行，
+  保持 0.3.0 的独立一行；选 `actions` 后入口变成带文字的 chip（图标 + 「记忆来源」
+  文字，首次打开卡片后再带上命中条数），排在 token 用量之后、时间戳之前，点开用
+  浮层显示同一张重放卡片，字号与对话内的卡片一致（浮层挂在页面上，点击外部、按 Esc
+  或卡片上的关闭按钮都会收起，焦点回到 chip）。窄屏时 chip 回落到独立一行，
   入口不会丢失。两种布局都保持“打开卡片后才请求”，保存后入口立即换位、无需重载。
   在 Configure 表单的「界面」分组里用下拉框选择。该建议来自
   [#9](https://github.com/A2chitect/dsh-openviking-enhance/issues/9)。

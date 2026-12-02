@@ -581,21 +581,40 @@ test('the actions placement registers one chip and keeps the row as a narrow fal
     'exactly one fallback-row registration, not two entries',
   )
 
-  // The chip is compact: the mark only, with the dialog affordances and the
-  // localized accessible name.
+  // The chip carries the mark AND the visible localized label; the recalled
+  // count joins them only after a first open (the fetch is lazy). The accessible
+  // name and tooltip are the same label before that.
   const chip = renderToStaticMarkup(
     createElement(chips[0].Component, { ...CHAT_PROPS, messageId: 'msg-2' }),
   )
   assert.ok(chip.includes('ove-explain-chip'), 'the action row gains a chip')
   assert.ok(chip.includes('aria-expanded="false"'), 'the chip is collapsed before its first open')
   assert.ok(chip.includes('aria-haspopup="dialog"'), 'the chip advertises a dialog')
+  assert.ok(
+    chip.includes('<span class="ove-explain-chip-label">Memory sources</span>'),
+    'the chip shows the visible Memory sources label, not just the mark',
+  )
   assert.ok(chip.includes('aria-label="Memory sources"'), 'the chip names itself for screen readers')
+  assert.ok(chip.includes('title="Memory sources"'), 'the tooltip says the same thing as the label')
   assert.ok(!chip.includes('ove-explain-card'), 'no card is drawn on mount')
   assert.ok(!chip.includes('ove-explain-chip-count'), 'the count only exists after a first open')
 
   // On a wide window (no matchMedia in this render) the fallback row is empty,
   // so the chip is the only entry.
   assert.equal(renderSeat(find, 'conversation.chat.turnTail', TURN_OWNER), '', 'the fallback row renders nothing wide')
+})
+
+test('the visible chip label follows the app language', () => {
+  const { find } = loadBundle('zh', { settingsValue: { recallExplainPlacement: 'actions' } })
+  const chip = renderToStaticMarkup(
+    createElement(find('conversation.chat.assistant-actions').Component, {
+      ...CHAT_PROPS,
+      messageId: 'msg-2',
+    }),
+  )
+  assert.ok(chip.includes('<span class="ove-explain-chip-label">记忆来源</span>'), 'the chip label is translated')
+  assert.ok(chip.includes('aria-label="记忆来源"'), 'and so is the accessible name')
+  assert.ok(chip.includes('title="记忆来源"'), 'and the tooltip')
 })
 
 test('the chip renders nothing when its message or prompt cannot be resolved', () => {

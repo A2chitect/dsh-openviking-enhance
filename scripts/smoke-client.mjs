@@ -611,8 +611,59 @@ check(
   injectedCss?.includes('height: calc(28px + var(--dsh-content-font-delta, 0px))'),
   'the chip follows the native action row 28px control rhythm',
 )
-check(injectedCss?.includes('.ove-health'), 'installs the memory health stylesheet')
-check(injectedCss?.includes('.ove-diff-line-add') && injectedCss?.includes('.ove-diff-line-remove'), 'installs the diff line styles')
+check(
+  injectedCss?.includes('.ove-explain-chip-label { white-space: nowrap; }'),
+  'installs the chip visible-label stylesheet',
+)
+// The floating layer is portalled under document.body, outside `.ove-explain`, so
+// it has to restate that base typography or the whole panel inherits the page's
+// larger body size. Pin the declaration, not just the class.
+check(
+  injectedCss?.includes(
+    'display: flex; flex-direction: column; overflow: hidden;\n  font-size: 12px; line-height: 18px;',
+  ),
+  'the floating panel restates the in-conversation card base type size (12px/18px)',
+)
+// The chip order in the native row is a scoped CSS adaptation to the shell flex
+// row: the chip goes after the native action items (order 0), the end group is
+// flattened, and the timestamp is ordered last. Pinning the exact declarations
+// means a stylesheet rewrite cannot silently drop the requested position.
+check(
+  injectedCss?.includes('[data-clock="end"] > .ove-explain-chip-wrap { order: 1; }'),
+  'the chip is ordered after the native action items',
+)
+check(
+  injectedCss?.includes(
+    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child { display: contents; }',
+  ),
+  'the row end group (token usage + timestamp) is flattened so the chip can sit between them',
+)
+check(
+  injectedCss?.includes(
+    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { order: 2; }',
+  ),
+  'the timestamp is ordered after the chip',
+)
+check(
+  injectedCss?.includes(
+    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :first-child { margin-left: 8px; }',
+  ),
+  'the flattened end group keeps the native margin before the token usage',
+)
+check(
+  injectedCss?.includes(
+    '[data-clock="end"]:has(> .ove-explain-chip-wrap) > span:last-child > :last-child { color: var(--dsw-alias-label-tertiary); }',
+  ),
+  'the flattened timestamp keeps the native tertiary colour it inherited from the end group',
+)
+// The chip wrapper must not shrink inside the native row; a squeezed chip is how
+// a labeled control would wrap or overlap at mid-width windows.
+check(
+  injectedCss?.includes(
+    '.ove-explain-chip-wrap { display: inline-flex; align-items: center; min-width: 0; flex: none; }',
+  ),
+  'the chip wrapper never shrinks inside the native row',
+)
 
 // ---------------------------------------------------------------------------
 // Scenario 2 — a saved all-off answer: nothing surface-mounted, form still there
