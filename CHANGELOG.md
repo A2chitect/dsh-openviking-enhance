@@ -9,6 +9,8 @@ promotes to a dated section — see [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
+## 0.3.2 — 2026-12-14
+
 Correctness fix for the Doctor when the official memory plugin is 1.0.x — see
 [#11](https://github.com/A2chitect/dsh-openviking-enhance/issues/11).
 
