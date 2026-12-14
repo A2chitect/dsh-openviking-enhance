@@ -63,6 +63,8 @@ function fakeCommit(overrides = {}) {
     actorPeer: () => undefined,
     pluginConfig: () => null,
     pluginMounted: () => false,
+    pluginMode: () => 'none',
+    pluginVersion: () => null,
     pluginPeerSource: () => null,
     ...overrides,
   }
@@ -473,7 +475,9 @@ test('the Doctor reports connection, plugin and capability facts without a secre
   const report = await service.report('session-1', { probe: true })
   assert.equal(report.health.version, '0.5.3')
   assert.equal(report.plugin.mounted, true)
+  assert.equal(report.plugin.mode, 'none')
   assert.equal(report.plugin.version, '0.5.32')
+  assert.ok(report.checks.some((check) => check.id === 'pluginRuntime' && check.status === 'skipped'))
   assert.equal(report.capabilities.contextFace.state, 'available')
   assert.equal(probes.length, 1)
   assert.equal(probes[0].session_id, undefined, 'the capability probe does not touch a session')
@@ -487,6 +491,103 @@ test('the Doctor reports connection, plugin and capability facts without a secre
   assert.ok(report.checks.some((check) => check.id === 'commitThreshold' && check.status === 'ok'))
   assert.ok(!JSON.stringify(report).includes('"apiKey":"secret"'), 'the key is not copied into the report')
   assert.ok(!JSON.stringify(report.diagnostics).includes('secret'), 'nor into the diagnostics')
+})
+
+test('the Doctor reports a mounted 1.0+ plugin as mounted and resolves its settings', async () => {
+  // The issue #11 shape: the 1.0+ official plugin provides no `openvikingMemory`
+  // service, so the old service-only probe called a healthy install "not mounted"
+  // and every setting check skipped. The file-derived state must fill that gap and
+  // the runtime introspection must be reported as its own honest fact.
+  const home = await mkdtemp(join(tmpdir(), 'ove-doctor-modern-'))
+  const reply = (result) => ({ ok: true, status: 200, result, error: null })
+  const api = {
+    user: 'default',
+    health: async () => ({ ok: true, version: '0.5.6', authMode: 'dev', error: null }),
+    systemStatus: async () => reply({ initialized: true, user: 'default' }),
+    listSkills: async () => reply({ skills: [] }),
+    observerRetrieval: async () => reply({ status: { total_queries: 0, avg_latency_ms: 0 } }),
+    getSession: async () => reply(SESSION),
+    searchContext: async () => reply({ entries: [], stats: {} }),
+    rulesSearch: async () => reply({ rules: [], warning: null }),
+    fsStat: async () => reply({ uri: 'viking://user/default', isDir: true }),
+  }
+  const config = {
+    enabled: true,
+    autoRecall: true,
+    autoCapture: true,
+    recallPeerScope: 'all',
+    commitTokenThreshold: 20000,
+    peerId: '',
+  }
+  const commit = fakeCommit({
+    pluginMounted: () => true,
+    pluginMode: () => 'installed',
+    pluginVersion: () => '1.0.5',
+    pluginConfig: () => config,
+    pluginPeerSource: () => null,
+  })
+  const service = new DoctorService({
+    api,
+    commit,
+    connection: { endpoint: 'http://127.0.0.1:1999', apiKey: '', account: 'demo', user: 'demo' },
+    origins: [],
+    dshVersion: () => '0.2.2-rc.5',
+    tools: () => ['mcp__openviking__search', 'mcp__openviking__read'],
+    localState: { home },
+  })
+  const report = await service.report('session-1')
+  assert.equal(report.plugin.mounted, true)
+  assert.equal(report.plugin.mode, 'installed')
+  assert.equal(report.plugin.version, '1.0.5')
+  const checks = new Map(report.checks.map((check) => [check.id, check]))
+  assert.equal(checks.get('memoryPlugin').status, 'ok', 'an installed 1.0+ plugin is mounted')
+  assert.equal(checks.get('memoryPlugin').value, '1.0.5')
+  assert.equal(checks.get('pluginRuntime').status, 'unknown')
+  assert.equal(checks.get('pluginRuntime').hint, 'doctor.hint.pluginRuntime')
+  assert.equal(checks.get('pluginEnabled').status, 'ok')
+  assert.equal(checks.get('recall').status, 'ok', 'autoRecall was previously skipped')
+  assert.equal(checks.get('capture').status, 'ok')
+  assert.equal(checks.get('peerScope').status, 'ok')
+  assert.equal(checks.get('commitThreshold').status, 'ok')
+  assert.equal(checks.get('commitThreshold').value, '20000 tokens')
+  assert.equal(checks.get('mcpTools').status, 'ok')
+  assert.equal(report.plugin.effective.commitTokenThreshold, 20000)
+  assert.ok(!report.warnings.some((warning) => warning.code === 'noMemoryPlugin'))
+})
+
+test('the Doctor marks the introspectable pre-1.0 runtime as ok', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'ove-doctor-service-'))
+  const reply = (result) => ({ ok: true, status: 200, result, error: null })
+  const api = {
+    user: 'default',
+    health: async () => ({ ok: true, version: '0.5.6', authMode: 'dev', error: null }),
+    systemStatus: async () => reply({ initialized: true, user: 'default' }),
+    listSkills: async () => reply({ skills: [] }),
+    observerRetrieval: async () => reply({ status: { total_queries: 0, avg_latency_ms: 0 } }),
+    getSession: async () => reply(SESSION),
+    searchContext: async () => reply({ entries: [], stats: {} }),
+    rulesSearch: async () => reply({ rules: [], warning: null }),
+    fsStat: async () => reply({ uri: 'viking://user/default', isDir: true }),
+  }
+  const commit = fakeCommit({
+    pluginMounted: () => true,
+    pluginMode: () => 'service',
+    pluginVersion: () => '0.5.44',
+    pluginConfig: () => ({ enabled: true, autoRecall: true, autoCapture: true, recallPeerScope: 'all', commitTokenThreshold: 1000 }),
+  })
+  const service = new DoctorService({
+    api,
+    commit,
+    connection: { endpoint: 'http://127.0.0.1:1999', apiKey: '', account: 'demo', user: 'demo' },
+    origins: [],
+    localState: { home },
+  })
+  const report = await service.report('session-1')
+  const runtime = report.checks.find((check) => check.id === 'pluginRuntime')
+  assert.equal(runtime.status, 'ok')
+  assert.equal(runtime.value, 'service')
+  assert.equal(runtime.hint, null)
+  assert.equal(report.plugin.mode, 'service')
 })
 
 test('the text diff marks the changed lines and bounds huge inputs', () => {

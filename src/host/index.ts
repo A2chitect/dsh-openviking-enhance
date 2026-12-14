@@ -28,11 +28,12 @@ import {
 } from '../shared/protocol.ts'
 import { describeConnection, resolveConnectionWithOrigins } from './config.ts'
 import { isLoopbackHostname, isTrustedLocalRequest } from './trust-fence.ts'
-import { CommitService, isArchiveUriForSession, type OpenVikingMemoryRuntime } from './commit-service.ts'
+import { CommitService, isArchiveUriForSession } from './commit-service.ts'
 import { OpenVikingApi } from './openviking-api.ts'
 import { RecallService } from './recall-service.ts'
 import { SessionLogService } from './session-log.ts'
 import { DoctorService } from './doctor-service.ts'
+import { MemoryPluginProbe } from './memory-plugin.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'openviking-enhance'
@@ -242,18 +243,23 @@ function start(ctx: Context, config: EnhanceConfigInput): void {
   const api = new OpenVikingApi(connection)
   const studioPath = normalizeStudioPath(configText(config.studioPath))
 
-  const memoryRuntime = (): OpenVikingMemoryRuntime | null => {
-    try {
-      const value = host.get('openvikingMemory')
-      return value && typeof value === 'object' ? (value as OpenVikingMemoryRuntime) : null
-    } catch {
-      return null
-    }
-  }
+  // One probe for both plugin architectures: the `<1.0` Cordis service when the
+  // running plugin still provides it, and the loader row / installed manifest /
+  // config files when the `>=1.0` rewrite does not.
+  const memoryPlugin = new MemoryPluginProbe({ host })
+  const pluginState = memoryPlugin.state()
+  logger?.info?.(
+    `[openviking-enhance] memory plugin probe at activation: ${JSON.stringify({
+      mounted: pluginState.mounted,
+      mode: pluginState.mode,
+      version: pluginState.version,
+      settings: pluginState.config === null ? null : 'resolved',
+    })} (re-read on each request, as the profile may still be activating entries)`,
+  )
 
   const service = new CommitService({
     api,
-    memoryRuntime,
+    memoryPlugin: () => memoryPlugin.state(),
     cacheTtlMs: configNumber(config.cacheTtlMs, 2500),
   })
 
@@ -312,7 +318,7 @@ function start(ctx: Context, config: EnhanceConfigInput): void {
     const health = await api.health()
     const warnings: PluginNotice[] = []
     if (!health.ok) warnings.push({ code: 'unreachable', params: { endpoint: connection.endpoint, error: health.error ?? 'unknown' } })
-    if (!memoryRuntime()) {
+    if (!memoryPlugin.state().mounted) {
       warnings.push({ code: 'noMemoryPlugin' })
     }
     return {

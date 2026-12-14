@@ -8,12 +8,17 @@
  * desktop app filters out. Every fact below therefore comes from the server,
  * which also makes this half immune to plugin upgrades.
  *
- * Two seams into the plugin are still used, both optional:
- *   - `states.get(sessionId).ovSessionId` — the authoritative OpenViking
+ * The official plugin is still the source for a few facts, through one probe:
+ *   - its `states.get(sessionId).ovSessionId` — the authoritative OpenViking
  *     session key (falls back to `dsh-<sessionId>`);
- *   - `states.get(sessionId).config.peerId` — the actor peer, required for
- *     peer-scoped (git-repo) workspaces, else the memory listing comes back
- *     empty.
+ *   - its resolved config — the actor peer (required for peer-scoped
+ *     workspaces), the commit threshold, and the Doctor's effective settings.
+ *
+ * Two plugin architectures answer those: the pre-1.0 one provides the
+ * `openvikingMemory` service, the 1.0+ one provides no service at all and its
+ * settings are re-derived from the same layers it reads (see
+ * `memory-plugin.ts`). This service consumes one `MemoryPluginState` snapshot
+ * and never probes the plugin itself.
  */
 import type {
   ArchiveFailure,
@@ -28,23 +33,7 @@ import type {
   MemoryDiffSummary,
 } from '../shared/protocol.ts'
 import type { OpenVikingApi, OvCommitTask } from './openviking-api.ts'
-
-/** The slice of `@openviking/dsh-memory-plugin`'s runtime this plugin reads. */
-export interface OpenVikingMemoryRuntime {
-  /**
-   * Per-session runtime state. `config` is the plugin's fully resolved
-   * configuration (its own schema merged with the profile/env/ovcli layers), so
-   * the Doctor and the recall explanation read effective values from here
-   * instead of re-deriving the plugin's precedence.
-   */
-  states?: Map<
-    unknown,
-    {
-      ovSessionId?: string
-      config?: Record<string, unknown> & { peerId?: string; commitTokenThreshold?: number }
-    }
-  >
-}
+import type { MemoryPluginState } from './memory-plugin.ts'
 
 /** Shape of `memory_diff.json` on the server. */
 interface RawMemoryDiff {
@@ -89,8 +78,8 @@ const PENDING_ARCHIVE_RETRY_MS = 10_000
 
 export interface CommitServiceOptions {
   api: OpenVikingApi
-  /** Resolve the mounted OpenViking plugin runtime, or null when absent. */
-  memoryRuntime: () => OpenVikingMemoryRuntime | null
+  /** One snapshot of the official memory plugin (mount, version, settings). */
+  memoryPlugin: () => MemoryPluginState
   /** Status cache TTL; the client polls, so this keeps the server calm. */
   cacheTtlMs?: number
   /** How long a still-pending archive is left alone before its markers are re-probed. */
@@ -126,50 +115,73 @@ export class CommitService {
     this.pendingRetryMs = options.pendingArchiveRetryMs ?? PENDING_ARCHIVE_RETRY_MS
   }
 
+  /** One snapshot of the official plugin, as the probe saw it at boot. */
+  private plugin(): MemoryPluginState {
+    return this.options.memoryPlugin()
+  }
+
   /** OpenViking session key for a DSH session. */
   ovSessionId(sessionId: string): string {
-    const fromPlugin = this.options.memoryRuntime()?.states?.get(sessionId)?.ovSessionId
+    const fromPlugin = this.plugin().runtime?.states?.get(sessionId)?.ovSessionId
     return typeof fromPlugin === 'string' && fromPlugin.length > 0 ? fromPlugin : `dsh-${sessionId}`
   }
 
   /**
-   * Actor peer, when the OpenViking plugin knows it.
+   * The memory plugin's resolved settings for one session.
+   *
+   * The pre-1.0 service resolves per session; the 1.0+ generation has no
+   * service, so the probe's file-derived snapshot answers for every session.
+   * `null` means the plugin is not mounted, its architecture cannot be
+   * introspected, or this session was never initialized — never "the plugin has
+   * no settings".
+   */
+  pluginConfig(sessionId: string): Record<string, unknown> | null {
+    const fromRuntime = this.plugin().runtime?.states?.get(sessionId)?.config
+    if (fromRuntime !== null && typeof fromRuntime === 'object') return fromRuntime
+    const fallback = this.plugin().config
+    return fallback !== null && typeof fallback === 'object' ? fallback : null
+  }
+
+  /**
+   * Actor peer, when the memory plugin knows it.
    *
    * Public because peer-scoped routing is not a commit concern: the recall
    * service needs the same identity to search the same peer's memories.
    */
   actorPeer(sessionId: string): string | undefined {
-    const peer = this.options.memoryRuntime()?.states?.get(sessionId)?.config?.peerId
+    const peer = this.pluginConfig(sessionId)?.peerId
     return typeof peer === 'string' && peer.length > 0 ? peer : undefined
   }
 
-  /** Effective commit threshold; null when the OpenViking plugin is not mounted. */
+  /** Effective commit threshold; null when no resolved configuration is available. */
   private threshold(sessionId: string): number | null {
-    const value = this.options.memoryRuntime()?.states?.get(sessionId)?.config?.commitTokenThreshold
+    const value = this.pluginConfig(sessionId)?.commitTokenThreshold
     return typeof value === 'number' && Number.isFinite(value) ? value : null
   }
 
-  /**
-   * The mounted memory plugin's resolved configuration for one session.
-   *
-   * A snapshot of what the plugin would use right now, not this plugin's guess:
-   * the official plugin resolves its own schema against the profile, the
-   * environment and `ovcli.conf`. `null` means the plugin is not mounted (or
-   * this session was never initialized), never "the plugin has no settings".
-   */
-  pluginConfig(sessionId: string): Record<string, unknown> | null {
-    const config = this.options.memoryRuntime()?.states?.get(sessionId)?.config
-    return config !== null && typeof config === 'object' ? config : null
-  }
-
-  /** Whether the official memory plugin is mounted at all. */
+  /** Whether the official memory plugin is installed and enabled in the profile. */
   pluginMounted(): boolean {
-    return this.options.memoryRuntime() !== null
+    return this.plugin().mounted
   }
 
-  /** The mounted plugin's configured local peer, when a session has one. */
+  /** Installed plugin version, when its manifest was reachable. */
+  pluginVersion(): string | null {
+    return this.plugin().version
+  }
+
+  /** Which plugin architecture answered: the service, the 1.0+ install, or neither. */
+  pluginMode(): MemoryPluginState['mode'] {
+    return this.plugin().mode
+  }
+
+  /** Whether the running plugin exposes the pre-1.0 introspectable runtime. */
+  pluginRuntimeAvailable(): boolean {
+    return this.plugin().mode === 'service'
+  }
+
+  /** The configured peer template/source, when the plugin resolves one. */
   pluginPeerSource(sessionId: string): string | null {
-    const source = this.options.memoryRuntime()?.states?.get(sessionId)?.config?.peerSource
+    const source = this.pluginConfig(sessionId)?.peerSource
     return typeof source === 'string' && source.length > 0 ? source : null
   }
 

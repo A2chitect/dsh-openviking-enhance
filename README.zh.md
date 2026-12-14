@@ -81,8 +81,10 @@ chip（图标 + 「记忆来源」文字，首次打开卡片后才带上命中�
 **为什么记忆不生效？** 同一个页面里有 **Doctor**：地址、健康、服务端版本、身份、
 已挂载记忆插件的版本与生效的召回/捕获/提交设置、每个连接字段来自哪一层（profile 覆盖、
 环境变量、`ovcli.conf`/`.local` 或默认值），以及上下文接口、规则检索、技能、`fs/stat`
-与召回观测的真实探测，并列出模型可见的 `mcp__openviking__*` 工具。每项检查都会指出
-可能的修复方向，诊断 JSON 和 `curl /health`
+与召回观测的真实探测，并列出模型可见的 `mcp__openviking__*` 工具。两代记忆插件都能识别：
+`<1.0` 直接读它的 Cordis 服务；`1.0+` 重写后不再提供服务，Doctor 改为从 profile 行与
+插件自己读取的配置层解析设置，并把「运行状态无法内省」单独报为一项，而不是误报「未挂载」。
+每项检查都会指出可能的修复方向，诊断 JSON 和 `curl /health`
 一键复制；API key 不会出现在任何报告里。
 
 ![Doctor 的检查项与能力探测](assets/v03-after-doctor.png)
@@ -99,7 +101,7 @@ Studio 面板、打开它的侧边栏行，以及输入框下方的提交状态�
 | --- | --- |
 | DSH | 0.2.0-rc.2 或更新（desktop / web profile 均可；已在 0.2.0-rc.2、0.2.1-rc.5、0.2.2-rc.1 实测） |
 | OpenViking | 需要一个本地服务，实测 0.5.1.1–0.5.3（0.5.3 含上下文接口）。Studio 由同一端口的 `/studio/` 提供 |
-| 记忆插件 | 建议装 `@openviking/dsh-memory-plugin`——会话提交由它完成。不装也能用，只是看不到提交阈值进度 |
+| 记忆插件 | 建议装 `@openviking/dsh-memory-plugin`——会话提交由它完成。两代插件都支持（`<1.0` 通过 `openvikingMemory` 服务，`1.0+` 通过 profile 行与插件配置文件）。不装也能用，只是看不到提交阈值进度 |
 
 ## 安装
 
@@ -190,7 +192,8 @@ dsh plugin --profile desktop remove dsh-openviking-enhance
 tab 用同一句话再检索一次，看服务端自己的排序。
 
 **胶囊显示 token 数而不是提交次数。**
-说明没装 `@openviking/dsh-memory-plugin`，插件无从得知提交阈值。提交本身照常发生，
+说明没装（或没启用）`@openviking/dsh-memory-plugin`，或读不到它的设置，插件无从得知
+提交阈值。提交本身照常发生，
 只是少了进度分母。
 
 **时间线只有 3 条。**
