@@ -24,6 +24,7 @@ import {
   normalizeFailure,
   resolveSessionUri,
 } from '../src/host/commit-service.ts'
+import { noMemoryPlugin } from '../src/host/memory-plugin.ts'
 import { OpenVikingApi, parseMaybeDoubleEncoded } from '../src/host/openviking-api.ts'
 import { Config, apply, parseLoopbackEndpoint } from '../src/host/index.ts'
 import {
@@ -349,7 +350,7 @@ test('status hands the session directory to listHistory and probes its newest ar
       return { ok: false, status: 404, result: null, error: 'not found' }
     },
   }
-  const service = new CommitService({ api, memoryRuntime: () => null })
+  const service = new CommitService({ api, memoryPlugin: noMemoryPlugin })
   const status = await service.status('abc')
 
   assert.deepEqual(seen, ['viking://user/default/sessions/dsh-abc'])
@@ -402,7 +403,7 @@ test('a failed archive owns the pill even when a partial diff exists', async () 
       return { ok: false, status: 404, result: null, error: 'not found' }
     },
   }
-  const service = new CommitService({ api, memoryRuntime: () => null })
+  const service = new CommitService({ api, memoryPlugin: noMemoryPlugin })
   const status = await service.status('abc')
   assert.equal(status.phase, 'errored', 'the newest archive failed')
   assert.equal(status.latest?.state, 'failed')
@@ -437,7 +438,7 @@ test('status reads a session that another user owns', async () => {
       return { ok: true, result: [] }
     },
   }
-  await new CommitService({ api, memoryRuntime: () => null }).status('abc')
+  await new CommitService({ api, memoryPlugin: noMemoryPlugin }).status('abc')
   assert.deepEqual(seen, ['viking://user/fitbot/sessions/dsh-abc'])
 })
 
@@ -454,7 +455,7 @@ test('status falls back to dsh-<id> and the raw path when the plugin is absent',
       return { ok: true, result: [] }
     },
   }
-  const status = await new CommitService({ api, memoryRuntime: () => null }).status('abc')
+  const status = await new CommitService({ api, memoryPlugin: noMemoryPlugin }).status('abc')
   assert.deepEqual(seen, ['session:dsh-abc', 'history:viking://user/default/sessions/dsh-abc'])
   assert.equal(status.threshold, null)
   assert.equal(status.phase, 'pending')
@@ -666,7 +667,7 @@ test('a pending archive is re-probed on a delay; a terminal one is cached', asyn
       return { ok: false, status: 404, result: null, error: 'not found' }
     },
   }
-  const service = new CommitService({ api, memoryRuntime: () => null, pendingArchiveRetryMs: 0 })
+  const service = new CommitService({ api, memoryPlugin: noMemoryPlugin, pendingArchiveRetryMs: 0 })
   const status = await service.status('abc')
   assert.equal(status.archives[0].modTime, '2026-10-02T02:00:00.000Z', 'archive modTime reaches the timeline')
   assert.equal(status.phase, 'extracting')
@@ -711,7 +712,7 @@ test('summaries returns newest first and honours the limit', async () => {
       return { ok: true, status: 200, result: { operations: { adds: [], updates: [], deletes: [] } }, error: null }
     },
   }
-  const service = new CommitService({ api, memoryRuntime: () => null })
+  const service = new CommitService({ api, memoryPlugin: noMemoryPlugin })
   const { archives } = await service.status('abc')
   const summaries = await service.summaries('abc', archives, 2)
   assert.equal(summaries.length, 2)
@@ -739,7 +740,7 @@ test('summaries with a zero limit reads nothing', async () => {
       return { ok: true, status: 200, result: { operations: {} }, error: null }
     },
   }
-  const service = new CommitService({ api, memoryRuntime: () => null })
+  const service = new CommitService({ api, memoryPlugin: noMemoryPlugin })
   const status = await service.status('abc')
   const before = reads
   assert.deepEqual(await service.summaries('abc', status.archives, 0), [])

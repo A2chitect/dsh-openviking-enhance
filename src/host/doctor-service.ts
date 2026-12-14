@@ -27,7 +27,6 @@ import type { CommitService } from './commit-service.ts'
 import { resolveSessionUri } from './commit-service.ts'
 import {
   memoActive,
-  readMemoryPluginVersion,
   readPendingQueue,
   readPluginMemo,
   type ContextFaceMemo,
@@ -120,6 +119,8 @@ export class DoctorService {
     const request = peer === null ? {} : { actorPeerId: peer }
     const config = sessionId === undefined ? null : commit.pluginConfig(sessionId)
     const mounted = commit.pluginMounted()
+    const pluginMode = commit.pluginMode()
+    const pluginVersion = this.options.pluginVersion?.() ?? commit.pluginVersion()
     if (!mounted) warnings.push({ code: 'noMemoryPlugin' })
 
     const [system, skills, observer, sessionMeta, pending] = await Promise.all([
@@ -174,8 +175,17 @@ export class DoctorService {
     )
     checks.push(
       mounted
-        ? check('memoryPlugin', 'ok', this.options.pluginVersion?.() ?? readMemoryPluginVersion(), null)
+        ? check('memoryPlugin', 'ok', pluginVersion, null)
         : check('memoryPlugin', 'warn', null, 'doctor.hint.mountPlugin'),
+    )
+    // The 1.0+ rewrite exposes no Cordis service: saying "not mounted" was the
+    // original bug, so the runtime introspection gets its own honest state.
+    checks.push(
+      pluginMode === 'service'
+        ? check('pluginRuntime', 'ok', 'service', null)
+        : pluginMode === 'installed'
+          ? check('pluginRuntime', 'unknown', 'config from files', 'doctor.hint.pluginRuntime')
+          : check('pluginRuntime', 'skipped', null, null),
     )
     checks.push(
       config?.enabled === false
@@ -270,7 +280,8 @@ export class DoctorService {
       },
       plugin: {
         mounted,
-        version: this.options.pluginVersion?.() ?? readMemoryPluginVersion(),
+        mode: pluginMode,
+        version: pluginVersion,
         peer,
         peerSource: sessionId === undefined ? null : commit.pluginPeerSource(sessionId),
         ovSessionId,

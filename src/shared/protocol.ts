@@ -524,6 +524,12 @@ export interface DoctorReport {
   }
   plugin: {
     mounted: boolean
+    /**
+     * Which official-plugin architecture answered: the pre-1.0 `openvikingMemory`
+     * service (`service`), a 1.0+ install whose settings are read from files
+     * (`installed`), or neither (`none`).
+     */
+    mode: 'service' | 'installed' | 'none'
     version: string | null
     peer: string | null
     peerSource: string | null

@@ -9,6 +9,60 @@ promotes to a dated section — see [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
+Correctness fix for the Doctor when the official memory plugin is 1.0.x — see
+[#11](https://github.com/A2chitect/dsh-openviking-enhance/issues/11).
+
+### Fixed
+
+- **The Doctor no longer calls a mounted `@openviking/dsh-memory-plugin` 1.0.x
+  "not mounted".** The 1.0 architecture rewrite stopped providing the
+  `openvikingMemory` Cordis service this plugin probed, so a healthy install was
+  reported as missing and the checks that depend on the plugin's resolved
+  settings — auto recall, auto capture, peer scope, commit threshold, MCP tools —
+  all degraded to "skipped", and the commit pill lost its token threshold. The
+  mount is now read from the profile loader row and the installed manifest; for
+  1.0+, the effective settings are resolved from the same layers the official
+  plugin reads (its profile-row config, `OPENVIKING_*` environment variables and
+  `~/.openviking/ovcli.conf`'s `plugin` / `plugin.dsh` sections, over the 1.0.x
+  schema defaults). The pre-1.0 service path is unchanged and still preferred
+  when the service exists.
+- **A new "Plugin runtime" Doctor check separates "not introspectable" from
+  "not installed".** On the 1.0+ plugin it reports `unknown` with an explanation
+  that the settings come from files and the running plugin's memory state cannot
+  be queried directly; the mount hint now says install *and enable* the plugin
+  rather than telling a user to install one they already have.
+
+### Verified
+
+- Unit coverage for the two plugin architectures: service vs. installed
+  detection, an installed-but-disabled profile row, version gating at 1.0.0, and
+  the 1.0+ settings layers (profile row, env, `plugin` / `plugin.dsh`,
+  aliases such as `syncTurns`, clamps, and the peer precedence).
+- The full before/after GUI comparison (Doctor and commit pill) is captured on
+  the same sealed scratch home with the same seeded session, stand-in OpenViking
+  server and mock model; the 1.0.5 plugin is mounted on both sides.
+
+### 修复
+
+- **官方记忆插件 1.0.x 已挂载时，Doctor 不再误报「未挂载」。** 1.0 架构重写移除了本插件
+  之前探测的 `openvikingMemory` Cordis 服务，导致健康安装被判为缺失，依赖插件解析设置的
+  自动召回、自动捕获、peer 范围、提交阈值、MCP 工具等检查全部退化成「跳过」，提交胶囊也
+  没有阈值。现在挂载状态改从 profile 的 loader 行与已安装清单判断；1.0+ 的生效设置按官方
+  插件读取的同序配置层解析（profile 行、`OPENVIKING_*` 环境变量、`~/.openviking/ovcli.conf`
+  的 `plugin` / `plugin.dsh`，覆盖在 1.0.x 默认值之上）。<1.0 的服务路径保持不变，服务存在
+  时仍优先。
+- **新增「插件运行时」检查项，把「无法内省」与「未安装」分开。** 1.0+ 插件上该项显示
+  `unknown` 并说明设置来自配置文件、无法直接查询运行中插件的内存状态；挂载提示也改成
+  「安装并启用」，不再让已经装好的用户再去装一遍。
+
+### 验证
+
+- 单测覆盖两代插件架构：服务/已安装两种探测、profile 行存在但被禁用、1.0.0 版本分界，以及
+  1.0+ 的设置分层（profile 行、环境变量、`plugin` / `plugin.dsh`、`syncTurns` 等别名、
+  数值钳制、peer 优先级）。
+- 完整的前后对照界面取证（Doctor 与提交胶囊）在同一份封装的 scratch home、同一会话、替身
+  OpenViking 服务与 mock 模型上采集；两侧都挂载 1.0.5 插件。
+
 ## 0.3.1 — 2026-12-02
 
 Placement. The per-turn memory-sources entry can now share the native action

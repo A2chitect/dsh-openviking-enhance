@@ -107,8 +107,12 @@ health, server version, identity, the mounted memory plugin's version and
 effective recall/capture/commit settings, where each connection value came from
 (profile override, environment, `ovcli.conf`/`.local`, or default), and live
 probes for the context face, rule search, skills, the model-visible
-`mcp__openviking__*` tools, `fs/stat` and retrieval metrics. Every check points at
-a likely fix, and the diagnostic JSON or
+`mcp__openviking__*` tools, `fs/stat` and retrieval metrics. It works with both
+memory-plugin architectures: the `<1.0` plugin's Cordis service is read directly,
+and the `1.0+` rewrite — which no longer provides one — is detected from the
+profile row and its settings are resolved from the same layers it reads, with
+"runtime not introspectable" reported as its own line instead of "not mounted".
+Every check points at a likely fix, and the diagnostic JSON or
 `curl /health` command is one click away. API keys are never included.
 
 ![The Doctor's checks and capability probes](assets/v03-after-doctor.png)
@@ -126,7 +130,7 @@ The Studio panel, the sidebar row that opens it, and the commit pill below the c
 | --- | --- |
 | DSH | 0.2.0-rc.2 or newer (desktop or web profile; verified on 0.2.0-rc.2, 0.2.1-rc.5 and 0.2.2-rc.1) |
 | OpenViking | A local server; 0.5.1.1–0.5.3 tested (0.5.3 with the context face). Studio is served at `/studio/` on the same port |
-| Memory plugin | `@openviking/dsh-memory-plugin` recommended — it is what commits sessions. Without it the panel still works, but pending-token thresholds are unknown |
+| Memory plugin | `@openviking/dsh-memory-plugin` recommended — it is what commits sessions. Both plugin generations are supported (pre-1.0 through its `openvikingMemory` service, 1.0+ through the profile row and the plugin config files). Without it the panel still works, but pending-token thresholds are unknown |
 
 ## Install
 
@@ -229,8 +233,9 @@ a legacy server without the context face, and a local write queue. Then open the
 *Memory recall* tab and search the same prompt to see the server's own ranking.
 
 **The pill shows a token count instead of a commit count.**
-`@openviking/dsh-memory-plugin` is not installed, so the commit threshold is
-unknown. Commits themselves still work; only the progress denominator is missing.
+`@openviking/dsh-memory-plugin` is not installed (or enabled), or its settings
+could not be read, so the commit threshold is unknown. Commits themselves still
+work; only the progress denominator is missing.
 
 **The timeline shows only 3 commits.**
 That is the default. Click *show all*.
@@ -252,6 +257,13 @@ half only after an app restart.
   this plugin's copy too; anything else falls back to English.
 - OpenViking cleans up its commit task records over time, so the failure list
   covers recent commits only. The archives themselves are permanent.
+- On `@openviking/dsh-memory-plugin` 1.0+ the Doctor resolves the plugin's
+  effective settings from the profile row, `OPENVIKING_*` variables and
+  `~/.openviking/ovcli.conf` (the `plugin` / `plugin.dsh` sections), over the
+  1.0.x schema defaults. A per-workspace `.openviking/config.json` override is
+  applied by the plugin itself at session time, but the session-scoped Doctor
+  request does not know the session's working directory, so it is the one layer
+  not reproduced there.
 - The plugin's internal routes answer loopback requests only, and only from the
   DSH window's own origin.
 - The v0.3 and v0.3.1 screenshots in `assets/` were captured against the stand-in
